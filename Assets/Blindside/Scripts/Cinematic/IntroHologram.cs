@@ -30,7 +30,16 @@ namespace Blindside.Cinematic
         public const float SlamAt = 4.65f, SlamTime = .45f, SlamHeight = 12f, FlashTime = .45f, ShockTime = .8f, ShockRadius = 9f;
         public static float ImpactAt => SlamAt + SlamTime;
 
+        /// <summary>The "city viewer" look (set before Begin; Resources/Holo/Mat_HoloCity_*, Blindside/HoloSolid): the town as solid
+        /// dark blocks with outlined faces, the target building yellow and hatched between white corner brackets in the place of
+        /// the floating frames, the hostage's marker red and without its own label (IntroHoloHud's callouts name things).
+        /// Off: the blue wireframe plan.</summary>
+        public bool city;
+        static readonly Color CityBack = new Color(.012f, .022f, .045f, 1f);
+        const float BracketPad = 1.2f, BracketArm = 3.2f;
+
         GameObject root;
+        Bounds mapBox;
         Camera cam;
         RenderTexture rt;
         int layer;
@@ -56,6 +65,7 @@ namespace Blindside.Cinematic
             public Material mat;
             public Color matBase, labelColor;
             public bool sounded;   // its glitch drop has played
+            public bool noLabel;   // (the city look: the screen's callout names it)
         }
         /// <summary>The marker's drop sound (holo_mark: a glitch rising into its hit, MarkHitIn s into the file): started so the hit lands
         /// on the impact.</summary>
@@ -74,6 +84,10 @@ namespace Blindside.Cinematic
         public Vector3 MarkerPoint(int i) => markers[i].pos;
         public float MarkerImpact(int i) => markers[i].slamAt + SlamTime;
         public bool Built => root != null;
+        /// <summary>The middle of the map's building at its walls' tops (what the screen's callout points at).</summary>
+        public Vector3 MapTop => new Vector3(mapBox.center.x, WallTop, mapBox.center.z);
+        /// <summary>Where marker `i`'s diamond floats once it is down.</summary>
+        public Vector3 MarkerHead(int i) => markers[i].pos + Vector3.up * 3.2f;
 
         public bool Begin(Transform mapRoot, Transform town, Transform streets, Vector3 hostageWorld, Camera main, IList<Target> targets = null)
         {
@@ -81,8 +95,10 @@ namespace Blindside.Cinematic
             layer = LayerMask.NameToLayer(LayerName);
             if (layer < 0 || main == null) return false;
             hostage = hostageWorld;
-            mapMat = Load("Mat_Holo_Map"); floorMat = Load("Mat_Holo_MapFloor"); townMat = Load("Mat_Holo_Town");
-            streetMat = Load("Mat_Holo_Street"); gridMat = Load("Mat_Holo_Grid"); lineMat = Load("Mat_Holo_Line"); markMat = Load("Mat_Holo_Marker");
+            if (city && Resources.Load<Material>(MatDir + "Mat_HoloCity_Map") == null) city = false;   // (not built: the plan look)
+            mapMat = Load(city ? "Mat_HoloCity_Map" : "Mat_Holo_Map"); floorMat = Load(city ? "Mat_HoloCity_MapFloor" : "Mat_Holo_MapFloor");
+            townMat = Load(city ? "Mat_HoloCity_Block" : "Mat_Holo_Town"); streetMat = Load(city ? "Mat_HoloCity_Street" : "Mat_Holo_Street");
+            gridMat = Load(city ? "Mat_HoloCity_Grid" : "Mat_Holo_Grid"); lineMat = Load("Mat_Holo_Line"); markMat = Load("Mat_Holo_Marker");
             if (mapMat == null || gridMat == null) return false;
 
             root = new GameObject("IntroHologram");
@@ -132,8 +148,22 @@ namespace Blindside.Cinematic
             ground.GetComponent<MeshRenderer>().sharedMaterial = gridMat;
             gridMat.SetVector(CenterId, new Vector4(mapBounds.center.x, mapBounds.center.z, 0f, 0f));
 
-            // frames over the map
-            for (int i = 0; i < 3; i++)
+            mapBox = mapBounds;
+            // the city look: white corner brackets round the building, at its walls' tops
+            if (city)
+            {
+                float by = WallTop + .25f;
+                for (int i = 0; i < 4; i++)
+                {
+                    float sx = i == 0 || i == 3 ? -1f : 1f, sz = i < 2 ? -1f : 1f;
+                    var c = new Vector3(sx > 0f ? mapBounds.max.x + BracketPad : mapBounds.min.x - BracketPad, by,
+                        sz > 0f ? mapBounds.max.z + BracketPad : mapBounds.min.z - BracketPad);
+                    Line("HoloBracket" + i, new[] { c - new Vector3(sx * BracketArm, 0f, 0f), c, c - new Vector3(0f, 0f, sz * BracketArm) },
+                        .16f, lineMat, new Color(1f, 1f, 1f, .95f));
+                }
+            }
+            // frames over the map (the plan look)
+            for (int i = 0; i < 3 && !city; i++)
             {
                 float pad = 4f + i * 6f, y = 6f + i * 4.5f;
                 var f = Loop("HoloFrame" + i, new[]
@@ -147,7 +177,10 @@ namespace Blindside.Cinematic
 
             // the hostage(s)
             if (targets == null || targets.Count == 0)
-                AddMarker(new Target { pos = hostage, color = default, label = "人質 <size=60%>HOSTAGE</size>", slamAt = SlamAt });
+            {
+                AddMarker(new Target { pos = hostage, color = city ? UIPalette.Foe : default, label = "人質 <size=60%>HOSTAGE</size>", slamAt = SlamAt });
+                markers[markers.Count - 1].noLabel = city;
+            }
             else foreach (var tg in targets) AddMarker(tg);
 
             // camera → RenderTexture, following the main camera
@@ -156,7 +189,7 @@ namespace Blindside.Cinematic
             cgo.transform.SetParent(main.transform, false);
             cam = cgo.AddComponent<Camera>();
             cam.clearFlags = CameraClearFlags.SolidColor;
-            cam.backgroundColor = new Color(.004f, .02f, .055f, 1f);
+            cam.backgroundColor = city ? CityBack : new Color(.004f, .02f, .055f, 1f);
             cam.cullingMask = 1 << layer;
             cam.nearClipPlane = .3f; cam.farClipPlane = 3000f;
             cam.fieldOfView = main.fieldOfView;
@@ -187,8 +220,9 @@ namespace Blindside.Cinematic
             m.ring = Loop("HostageRing", Circle, .08f, m.mat, Color.white);
             m.ring.position = p + Vector3.up * .06f;
             m.ringLr = m.ring.GetComponent<LineRenderer>();
-            m.beamLr = Line("HostageBeam", new[] { p + Vector3.up * 14f, p + Vector3.up * 14f }, .06f, m.mat, new Color(1f, 1f, 1f, .8f)).GetComponent<LineRenderer>();
-            m.diamond = Loop("HostageDiamond", new[] { new Vector3(0f, .7f, 0f), new Vector3(.45f, 0f, 0f), new Vector3(0f, -.7f, 0f), new Vector3(-.45f, 0f, 0f) }, .07f, m.mat, Color.white);
+            float thick = city ? 2f : 1f;   // (the city look's solid, bright building behind it: heavier strokes)
+            m.beamLr = Line("HostageBeam", new[] { p + Vector3.up * 14f, p + Vector3.up * 14f }, .06f * thick, m.mat, new Color(1f, 1f, 1f, .8f)).GetComponent<LineRenderer>();
+            m.diamond = Loop("HostageDiamond", new[] { new Vector3(0f, .7f, 0f), new Vector3(.45f, 0f, 0f), new Vector3(0f, -.7f, 0f), new Vector3(-.45f, 0f, 0f) }, .07f * thick, m.mat, Color.white);
             m.diamond.position = p + Vector3.up * 3.2f;
             m.diamondLr = m.diamond.GetComponent<LineRenderer>();
             m.label = MakeLabel(p + Vector3.up * 4.6f, tg.label, m.labelColor);
@@ -327,7 +361,7 @@ namespace Blindside.Cinematic
             diamond.localScale = new Vector3(sx, sy, sx);
             label.localScale = new Vector3(sx, sy, 1f);
             var dc = Alpha(shown ? 1f : 0f); diamondLr.startColor = diamondLr.endColor = dc;
-            labelText.alpha = shown ? 1f : 0f;
+            labelText.alpha = shown && !m.noLabel ? 1f : 0f;
 
             // the beam is drawn down behind the diamond, then reaches the floor
             float bottom = since >= 0f ? 0f : 3.2f + drop;

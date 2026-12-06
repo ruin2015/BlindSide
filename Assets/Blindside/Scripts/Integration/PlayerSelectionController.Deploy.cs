@@ -141,11 +141,11 @@ namespace Blindside.Integration
             else if (undropUnit != null && undropUnit.Alive && undropUnit.Placed)
                 // the next one is up, the one just dropped can still be taken back
                 SetHint($"{KrOf(u)} — 降下する位置をクリックしてください",
-                        "建物の外の明るく表示された区域ならどこでも可 · 他の隊員はクリックまたはQで選択",
+                        "建物の外の明るく表示された区域ならどこでも可 · 他の隊員はクリックまたはQで選択" + DeployCountText(),
                         (UndropId, $"{KrOf(undropUnit)}の降下取り消し", false), ("cancel", "ESC 選択解除", false));
             else
                 SetHint($"{KrOf(u)} — 降下する位置をクリックしてください",
-                        "建物の外の明るく表示された区域ならどこでも可 · 他の隊員はクリックまたはQで選択",
+                        "建物の外の明るく表示された区域ならどこでも可 · 他の隊員はクリックまたはQで選択" + DeployCountText(),
                         ("cancel", "ESC 選択解除", false));
         }
 
@@ -229,6 +229,9 @@ namespace Blindside.Integration
             {
                 var u = uiUnit;
                 if (!DeployValid(g.fx, g.fy, u)) { Log("建物の外の空きスペースにのみ配置できます", "w"); return; }
+                // the operation's 出撃人数: no more than that down at once, FLARE always among them
+                if (!u.Placed && DeployFull) { Log($"出撃できるのは{MatchBootstrap.DeployLimit}名までです。降下取り消しで入れ替えられます", "w"); return; }
+                if (!u.Placed && LeaderLeftOut(u)) { Log($"{KrOf(LeaderUnit())}は必ず出撃します", "w"); return; }
                 StartCoroutine(DropRoutine(u, g.fx, g.fy));
                 return;
             }
@@ -245,11 +248,48 @@ namespace Blindside.Integration
             busy = false;
             undropUnit = u;
             if (turns == null || turns.Over) yield break;
-            foreach (var o in units)
-                if (o.Team == side && o.Alive && !o.Placed && !o.Captive && !o.Reserve) { EnterDeploy(o); yield break; }
+            if (!DeployFull)
+                foreach (var o in units)
+                    if (o.Team == side && o.Alive && !o.Placed && !o.Captive && !o.Reserve) { EnterDeploy(o); yield break; }
             Deselect();
-            SetHint("配置を確認したら[作戦開始]を押してください", "配置した隊員をクリックすると、再度降下させられます",
+            SetHint("配置を確認したら[作戦開始]を押してください", "配置した隊員をクリックすると、再度降下させられます" + DeployCountText(),
                     (UndropId, $"{KrOf(u)}の降下取り消し", false));
+        }
+
+        // ---- the operation's 出撃人数 (MatchBootstrap.DeployLimit): the whole squad aboard, at most that many dropped ----
+        int PlacedCount()
+        {
+            int n = 0;
+            foreach (var o in units) if (o.Team == side && o.Alive && o.Placed && !o.Captive && !o.Reserve) n++;
+            return n;
+        }
+
+        bool DeployFull => MatchBootstrap.DeployLimit > 0 && PlacedCount() >= MatchBootstrap.DeployLimit;
+
+        SimUnit LeaderUnit()
+        {
+            foreach (var o in units) if (o.Team == side && o.Op != null && o.Op.key == Blindside.Flow.SquadPick.Leader) return o;
+            return null;
+        }
+
+        /// <summary>Dropping `u` would fill the last place while FLARE is still aboard (she always goes).</summary>
+        bool LeaderLeftOut(SimUnit u)
+        {
+            if (MatchBootstrap.DeployLimit <= 0) return false;
+            var lead = LeaderUnit();
+            return lead != null && lead != u && lead.Alive && !lead.Placed && PlacedCount() >= MatchBootstrap.DeployLimit - 1;
+        }
+
+        string DeployCountText() => MatchBootstrap.DeployLimit > 0 ? $" · 出撃 {PlacedCount()}/{MatchBootstrap.DeployLimit}名" : "";
+
+        /// <summary>`a` stays aboard (past the squad limit): off the map and out of the match — no turn, not in the win check (Captive),
+        /// not on the HUD (Reserve), no line in the record.</summary>
+        void Bench(SimUnit a, int k)
+        {
+            a.Captive = true; a.Reserve = true; a.Placed = false; a.Airborne = false;
+            a.MoveTo(-60f - k * 2f, -60f);
+            var mb = FindAnyObjectByType<MatchBootstrap>();
+            if (mb != null && mb.Record != null) mb.Record.Bench(a);
         }
 
         // ================================================================
@@ -324,7 +364,7 @@ namespace Blindside.Integration
             u.RZ = 0f; u.Airborne = false;
             if (uv != null) uv.SetRoping(false);
             u.Placed = true;   // sight (vision polygon + fog) starts here
-            CombatFx.Ring(GridSpace.GridToWorld(x, y, .08f), new Color32(0xd6, 0xc9, 0xa8, 0xff), .5f, .9f);
+            FxBlast.Landing(GridSpace.GridToWorld(x, y, .05f));   // (the landing's dust: particles)
             Sfx.Step();
             if (cam != null) cam.Shake(.08f);
             UnitsChanged?.Invoke();
@@ -356,6 +396,15 @@ namespace Blindside.Integration
             // Anyone still aboard drops, quickly, on the first default point that is free.
             var rest = new List<SimUnit>();
             foreach (var a in units) if (a.Team == OperatorTeam.Attack && a.Alive && !a.Placed && !a.Captive && !a.Reserve) rest.Add(a);   // (the captives stay held)
+            // the squad limit: FLARE first, the free places filled in roster order, everyone else stays aboard (benched)
+            if (MatchBootstrap.DeployLimit > 0)
+            {
+                var lead = LeaderUnit();
+                if (lead != null && rest.Remove(lead)) rest.Insert(0, lead);
+                int free = Mathf.Max(0, MatchBootstrap.DeployLimit - PlacedCount());
+                for (int i = rest.Count - 1; i >= free; i--) { Bench(rest[i], i); rest.RemoveAt(i); }
+                UnitsChanged?.Invoke();
+            }
             foreach (var a in rest)
             {
                 var drops = MapLibrary.Current.anchors.attackerDrops;

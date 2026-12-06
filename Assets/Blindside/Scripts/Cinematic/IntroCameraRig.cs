@@ -58,8 +58,11 @@ namespace Blindside.Cinematic
 
         // The house the orbit and the helicopter approach are centred on: MapData.anchors.introHouseCenter (12.5, 11 on the default map).
         // (a map without the house — an editor map: the middle of its buildings, set when the intro starts — OwnWorld)
-        static float HX => ownWorld ? houseCentre.x : Blindside.Map.MapLibrary.Current.anchors.introHouseCenter.x;
-        static float HZ => ownWorld ? houseCentre.y : Blindside.Map.MapLibrary.Current.anchors.introHouseCenter.y;
+        static float HX => ownWorld || streetWorld ? houseCentre.x : Blindside.Map.MapLibrary.Current.anchors.introHouseCenter.x;
+        static float HZ => ownWorld || streetWorld ? houseCentre.y : Blindside.Map.MapLibrary.Current.anchors.introHouseCenter.y;
+        // The first operation (a map HouseStreetStage fits): the intro's world is its timber house on its street (IntroStreetWorld)
+        // in the scene's house's place — the flight comes to that house (its middle, its roof's top), the hologram's town is the set's.
+        static bool streetWorld;
         // An editor map (not the house — MapData.useHouseIntro off): the flight still comes to the house model (its centre from the
         // model itself — the map's anchors don't have one), but the hologram is this map's — drawn (MapFloorSync / MapWallSync) before
         // the hologram copies it, framed on its middle (ownCentre) and scaled to it (Scale: its larger side against the house map's 26);
@@ -156,6 +159,7 @@ namespace Blindside.Cinematic
         float radioCloseAt = -1f;
         readonly IntroHologram holo = new IntroHologram();
         IntroHoloScreen holoScreen;
+        IntroHoloHud holoHud;   // the city look's tabs and callouts (the street world's hologram)
         IntroSubtitle subtitle;
         IntroBriefing briefing;
         int nextLine;
@@ -178,6 +182,11 @@ namespace Blindside.Cinematic
         const float PassAt = 4.4f, PassSide = 6f, PassBelow = 5.5f, ArriveZ = 17f, SwingOut = -28f;
         // the pass's punch: camera shake and a wider lens while the helicopter is close (falling off over these metres)
         const float ShakeRange = 10f, ShakeMetres = .6f, ShakeDegrees = 2.5f, PunchRange = 14f, PunchFov = 9f;
+        // the low shot: the downwash buffets the camera as the helicopter comes in overhead (falling off over LowShakeRange m)
+        const float LowShakeRange = 22f, LowShakeMetres = .22f, LowShakeDegrees = 1.5f;
+        // half the house's footprint (world x, z): where the helicopter's downwash meets the roof instead of the ground
+        static readonly Vector2 HouseHalf = new Vector2(10.5f, 7.5f);
+        HeliEntryFx heliFx;
         float rollNow, shakeRoll;
 
         // ---- the fast-rope: the first RappelCount operators of the attack squad slide down the rope onto the roof, one
@@ -263,7 +272,7 @@ namespace Blindside.Cinematic
                 {
                     rappelLanded[i] = true;
                     rappelOnRope[i] = false; uv.SetRoping(false);
-                    CombatFx.Ring(new Vector3(at.x, arriveRoofY + .05f, at.z), new Color32(0xd6, 0xc9, 0xa8, 0xff), .5f, .9f);
+                    FxBlast.Landing(new Vector3(at.x, arriveRoofY + .03f, at.z));   // (the landing's dust: particles)
                 }
             }
         }
@@ -429,7 +438,7 @@ namespace Blindside.Cinematic
                 if (any) { houseGrid = new Vector2(hb.center.x, -hb.center.z); roofY = hb.max.y; }
                 introHouse.SetActive(false);
             }
-            ownWorld = false;
+            ownWorld = false; streetWorld = false;
             houseGridAwake = houseGrid; houseKnownAwake = houseKnown; roofYAwake = roofY;
             BuildApproach(houseKnown ? houseGrid : new Vector2(HX, HZ), roofY);
             ready = true;
@@ -447,6 +456,7 @@ namespace Blindside.Cinematic
             tearingDown = true;
             if (director != null) { director.played -= OnIntroPlayed; director.stopped -= OnIntroStopped; }
             holo.End();
+            if (streetWorld) { IntroStreetWorld.End(); streetWorld = false; }
         }
 
         void OnIntroPlayed(PlayableDirector d)
@@ -457,6 +467,22 @@ namespace Blindside.Cinematic
             lines = rescue ? RescueLinesFor(introMap) : assault ? AssaultLines(FoeCells(introMap).Count) : LinesFor(introMap);
             Blindside.Rendering.MissionAtmosphere.Apply(Blindside.Map.MapLibrary.Current);
             SetUpOwnWorld();
+            bool wasStreet = streetWorld;
+            streetWorld = !introCutDone && IntroStreetWorld.Begin(introHouse, introMap);
+            if (streetWorld)
+            {
+                houseGrid = houseCentre = IntroStreetWorld.HouseGrid; houseKnown = true;
+                BuildApproach(houseGrid, IntroStreetWorld.RoofY);
+            }
+            else if (wasStreet)
+            {
+                houseGrid = houseGridAwake; houseKnown = houseKnownAwake;
+                BuildApproach(houseKnown ? houseGrid : new Vector2(HX, HZ), roofYAwake);
+            }
+            // the helicopter's own effects (HeliEntryFx): streaks at the pass, the downwash over the house, its lights
+            if (heliFx == null) heliFx = HeliEntryFx.Build(transform);
+            var fxHouse = houseKnown ? houseGrid : new Vector2(HX, HZ);
+            heliFx.Begin(heliTarget, heliRig != null ? heliRig.body : null, GridSpace.GridToWorld(fxHouse.x, fxHouse.y), HouseHalf, arriveRoofY, ArriveAt, RopeEnd);
             lowCut = false; rollNow = 0f;
             nextLine = 0; holoBegun = holoEnded = briefShown = false;
             EnsureIntroUi();
@@ -565,11 +591,14 @@ namespace Blindside.Cinematic
             ClearRappellers();
             holo.End(); holoEnded = true;
             if (holoScreen != null) holoScreen.Hide();
+            if (holoHud != null) holoHud.Stop();
             if (miaCards != null) miaCards.Clear();
             if (subtitle != null) subtitle.Stop();
             if (radio != null) { radio.Close(); radioCloseAt = -1f; }
             if (briefing != null) briefing.Stop();
+            if (heliFx != null) heliFx.End();
             ShowIntroWorld(false);
+            if (streetWorld) { IntroStreetWorld.End(); streetWorld = false; }
         }
 
         static float Smooth(float a, float b, float t) { t = Mathf.Clamp01((t - a) / (b - a)); return t * t * (3f - 2f * t); }
@@ -623,11 +652,28 @@ namespace Blindside.Cinematic
                 var env = introHouse != null ? introHouse.transform.Find("Environment") : null;
                 var hostageCell = Blindside.Map.MapLibrary.Current.hostage;
                 var targets = rescue ? RescueTargets() : assault ? AssaultTargets() : null;
-                if (ownWorld) TownOverMap(Blindside.Map.MapLibrary.Current, true);
-                bool begun = holo.Begin(mapRoot, env != null ? env.Find("Buildings") : null, env != null ? env.Find("Streets") : null,
-                               GridSpace.GridToWorld(hostageCell.x, hostageCell.y), Camera.main, targets);
-                if (ownWorld) TownOverMap(null, false);
+                Transform town = env != null ? env.Find("Buildings") : null, streets = env != null ? env.Find("Streets") : null;
+                if (streetWorld) { town = IntroStreetWorld.Town; streets = IntroStreetWorld.Streets; }
+                bool overMap = ownWorld && !streetWorld;   // (the street set keeps the map's ground clear by itself)
+                if (overMap) TownOverMap(Blindside.Map.MapLibrary.Current, true);
+                holo.city = streetWorld && !rescue && !assault;   // the street's town: the city viewer look
+                bool begun = holo.Begin(mapRoot, town, streets, GridSpace.GridToWorld(hostageCell.x, hostageCell.y), Camera.main, targets);
+                if (overMap) TownOverMap(null, false);
                 if (begun && holoScreen != null) holoScreen.Play(holo.Texture);
+                if (begun && holo.city && holoHud != null && holoScreen != null && holo.MarkerCount > 0)
+                {
+                    var md = Blindside.Map.MapLibrary.Current;
+                    var built = md.BuiltBounds();
+                    holoHud.Play(new IntroHoloHud.Info
+                    {
+                        building = holo.MapTop, hostage = holo.MarkerHead(0),
+                        size = built.width + "m × " + built.height + "m",
+                        threat = "武装勢力 推定" + FoeCells(md).Count + "名",
+                        hostages = "人質 " + md.CivilianCells().Count + "名",
+                        grid = hostageCell.x.ToString("00") + " - " + hostageCell.y.ToString("00"),
+                        hostageAt = holo.MarkerImpact(0),
+                    }, holoScreen.transform);
+                }
                 if (assault && miaCards != null && holo.Built && holo.MarkerCount > 0)
                 {
                     miaCards.Clear();
@@ -659,10 +705,21 @@ namespace Blindside.Cinematic
             }
             if (holoBegun && !holoEnded)
             {
-                if (t >= CutAt) { holoEnded = true; holo.End(); if (holoScreen != null) holoScreen.Hide(); if (miaCards != null) miaCards.Clear(); }
+                if (t >= CutAt)
+                {
+                    holoEnded = true; holo.End();
+                    if (holoScreen != null) holoScreen.Hide();
+                    if (holoHud != null) holoHud.Stop();
+                    if (miaCards != null) miaCards.Clear();
+                }
                 else
                 {
                     holo.Tick(t - HoloStart, Camera.main);
+                    if (holoHud != null && holo.Built)
+                    {
+                        if (t >= CutAt - .3f) holoHud.Hide(t - HoloStart);
+                        holoHud.Tick(t - HoloStart, Camera.main);
+                    }
                     if ((rescue || assault) && miaCards != null && holo.Built)
                     {
                         if (t >= CutAt - .3f) miaCards.Hide(t - HoloStart);
@@ -757,13 +814,14 @@ namespace Blindside.Cinematic
         /// just behind the letterbox, the subtitle on top.</summary>
         void EnsureIntroUi()
         {
-            if (radio != null && holoScreen != null && briefing != null && miaCards != null) return;
+            if (radio != null && holoScreen != null && holoHud != null && briefing != null && miaCards != null) return;
             var lb = FindFirstObjectByType<LetterboxBars>(FindObjectsInactive.Include);
             var canvas = lb != null ? lb.GetComponentInParent<Canvas>(true) : null;
             if (canvas == null) return;
             var lbTop = lb.transform;
             while (lbTop.parent != null && lbTop.parent != canvas.transform) lbTop = lbTop.parent;
             if (holoScreen == null) holoScreen = IntroHoloScreen.Build(canvas.transform, lbTop.GetSiblingIndex());
+            if (holoHud == null) holoHud = IntroHoloHud.Build(canvas.transform);
             if (briefing == null) briefing = IntroBriefing.Build(canvas.transform);
             if (miaCards == null) miaCards = IntroMiaCards.Build(canvas.transform);
             if (radio == null)
@@ -818,6 +876,7 @@ namespace Blindside.Cinematic
                 }
                 UpdateRappellers(t, hp);
             }
+            if (heliFx != null) heliFx.Evaluate(t);
             UpdateHoloAndLines(t);
             if (!cameraTarget) return;
 
@@ -860,6 +919,14 @@ namespace Blindside.Cinematic
                 var heli = heliOn ? GridSpace.GridToWorld(hp.x, hp.y, hp.z - 1f) : roof;
                 look = Vector3.Lerp(heli, roof, LowRoofShare);
                 fov = LowFov;
+                shakeRoll = 0f;
+                if (heliOn)
+                {
+                    float amp = Mathf.Exp(-Vector3.Distance(camPos, heli) / LowShakeRange);
+                    float n = t * 13f;
+                    camPos += new Vector3(Mathf.PerlinNoise(n, 0f) - .5f, Mathf.PerlinNoise(0f, n) - .5f, Mathf.PerlinNoise(n, n) - .5f) * (2f * LowShakeMetres * amp);
+                    shakeRoll = (Mathf.PerlinNoise(n * .7f, 3f) - .5f) * 2f * LowShakeDegrees * amp;
+                }
                 if (!lowCut)
                 {
                     lowCut = true;

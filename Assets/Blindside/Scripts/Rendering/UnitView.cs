@@ -519,6 +519,12 @@ namespace Blindside.Rendering
             if (hpFillRenderer) SetColor(hpFillRenderer, isHost ? HpHostColor : isAlly ? AllyColor : EnemyColor);
         }
 
+        /// <summary>The flat team-colour plate under the figure on / off (HoloUnitMarker takes its place in the match).</summary>
+        public void SetTeamPlate(bool on)
+        {
+            if (ringRenderer) ringRenderer.enabled = on;
+        }
+
         /// <summary>`m.g.position.set(u.rx,0,u.ry)` — rigid, no smoothing (same as the source).</summary>
         public void SetPosition(float gridX, float gridY)
         {

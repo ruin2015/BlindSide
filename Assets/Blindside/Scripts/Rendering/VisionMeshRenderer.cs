@@ -22,15 +22,25 @@ namespace Blindside.Rendering
         Mesh mesh;
         MeshRenderer mr;
 
-        static readonly Color32 AllyColor = new Color32(0x2f, 0xe4, 0xff, 0xff);
+        // Sight is lime (night-vision green), apart from the move reach's cyan hex floor and the path's gold: the three never share a hue.
+        // The fill is a sonar — rings every RingSpacing metres travelling out from the viewer (HoloTextures.Sonar mapped by distance) —
+        // and the edge a dashed line crawling round it (HoloTextures.Dash). Both scroll on the unscaled clock (offsets only, no allocation).
+        static readonly Color32 AllyColor = new Color32(0x9d, 0xff, 0x4a, 0xff);
         static readonly Color32 EnemyColor = new Color32(0xff, 0x3b, 0x54, 0xff);
+        public const float RingSpacing = 1.6f, RingSpeed = .55f, DashLen = .32f, DashSpeed = .9f, LineWidth = .045f;
+
+        Material fillMat, lineMat;
+        float scroll;
 
         void Awake()
         {
             mesh = new Mesh { name = "VisionPolygon" };
+            mesh.MarkDynamic();
             GetComponent<MeshFilter>().sharedMesh = mesh;
             mr = GetComponent<MeshRenderer>();
-            if (mr.sharedMaterial == null) mr.material = MakeUnlitTransparent(FillQueue);
+            fillMat = MakeUnlitTransparent(FillQueue);
+            fillMat.SetTexture("_BaseMap", HoloTextures.Sonar);
+            mr.sharedMaterial = fillMat;
             mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             mr.receiveShadows = false;
 
@@ -42,10 +52,34 @@ namespace Blindside.Rendering
                 outline = go.AddComponent<LineRenderer>();
                 outline.loop = true;
                 outline.useWorldSpace = false;
-                outline.widthMultiplier = 0.03f;
-                outline.material = MakeUnlitTransparent(LineQueue);
                 outline.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             }
+            outline.useWorldSpace = true;   // (the strip object is turned flat below; its points go in world space through TransformPoint)
+            outline.widthMultiplier = LineWidth;
+            outline.alignment = LineAlignment.TransformZ;
+            outline.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);   // (TransformZ: the strip lies flat, facing up)
+            outline.textureMode = LineTextureMode.Tile;
+            outline.textureScale = new Vector2(1f / DashLen, 1f);
+            lineMat = MakeUnlitTransparent(LineQueue);
+            lineMat.SetTexture("_BaseMap", HoloTextures.Dash);
+            outline.sharedMaterial = lineMat;
+        }
+
+        void Update()
+        {
+            if (Blindside.UI.UIMotionSettings.reduceMotion) return;
+            scroll = Mathf.Repeat(scroll + Time.unscaledDeltaTime, 1000f);
+            fillMat.SetTextureOffset(BaseMap, new Vector2(-scroll * RingSpeed, 0f));
+            lineMat.SetTextureOffset(BaseMap, new Vector2(-scroll * DashSpeed, 0f));
+        }
+
+        static readonly int BaseMap = Shader.PropertyToID("_BaseMap");
+
+        void OnDestroy()
+        {
+            if (fillMat != null) Destroy(fillMat);
+            if (lineMat != null) Destroy(lineMat);
+            if (mesh != null) Destroy(mesh);
         }
 
         // mkBasic(..,{transparent:true,depthWrite:false,side:THREE.DoubleSide}): GridToWorld's z=-y mirror
@@ -87,6 +121,7 @@ namespace Blindside.Rendering
             }
 
             var verts = new Vector3[n * 3];
+            var uvs = new Vector2[n * 3];
             var tris = new int[n * 3];
             for (int i = 0; i < n; i++)
             {
@@ -96,11 +131,16 @@ namespace Blindside.Rendering
                 verts[v] = GridSpace.GridToWorld(apexXZ.x, apexXZ.y, FillY);
                 verts[v + 1] = GridSpace.GridToWorld(a.x, a.y, FillY);
                 verts[v + 2] = GridSpace.GridToWorld(b.x, b.y, FillY);
+                // the sonar's U: metres from the viewer (one ring per RingSpacing)
+                uvs[v] = Vector2.zero;
+                uvs[v + 1] = new Vector2((a - apexXZ).magnitude / RingSpacing, .5f);
+                uvs[v + 2] = new Vector2((b - apexXZ).magnitude / RingSpacing, .5f);
                 // GridToWorld mirrors Z, which flips every triangle's winding (a reflection always
                 // inverts orientation) — swap the last two indices here to keep the fill facing up.
                 tris[v] = v; tris[v + 1] = v + 2; tris[v + 2] = v + 1;
             }
             mesh.vertices = verts;
+            mesh.uv = uvs;
             mesh.triangles = tris;
             mesh.RecalculateNormals();
             mesh.RecalculateBounds();
@@ -109,7 +149,7 @@ namespace Blindside.Rendering
             {
                 outline.positionCount = n;
                 for (int i = 0; i < n; i++)
-                    outline.SetPosition(i, GridSpace.GridToWorld(pts[i].x, pts[i].y, LineY));
+                    outline.SetPosition(i, transform.TransformPoint(GridSpace.GridToWorld(pts[i].x, pts[i].y, LineY)));
             }
         }
 
@@ -117,27 +157,28 @@ namespace Blindside.Rendering
         /// Port of stylePolys(): ally polygons are cyan (brighter + more opaque outline when the
         /// unit is selected), enemy polygons are a flat, dimmer red.
         /// </summary>
-        /// <summary>The floor under the cones is bright (the tutorial's white training hall): the ally cone is drawn a deeper blue and
-        /// stronger, or the pale cyan would vanish into it.</summary>
+        /// <summary>The floor under the cones is bright (the tutorial's white training hall): the ally cone is drawn a deeper green and
+        /// stronger, or the pale lime would vanish into it.</summary>
         public static bool BrightFloor;
-        static readonly Color32 AllyOnBright = new Color32(0x14, 0x5c, 0xe6, 0xff);
+        static readonly Color32 AllyOnBright = new Color32(0x1c, 0x9a, 0x2e, 0xff);
 
+        // (the sonar texture's own alpha runs .3 in the fill to 1 on a wavefront: these are its ceiling)
         public void SetStyle(bool isAlly, bool selected)
         {
             Color32 baseColor = isAlly ? (BrightFloor ? AllyOnBright : AllyColor) : EnemyColor;
-            float fillAlpha = isAlly ? (selected ? 0.2f : 0.07f) : 0.14f;
-            float lineAlpha = isAlly ? (selected ? 0.85f : 0.3f) : 0.6f;
-            if (BrightFloor && isAlly) { fillAlpha = selected ? .3f : .24f; lineAlpha = 1f; }
+            float fillAlpha = isAlly ? (selected ? 0.42f : 0.2f) : 0.36f;
+            float lineAlpha = isAlly ? (selected ? 0.95f : 0.4f) : 0.75f;
+            if (BrightFloor && isAlly) { fillAlpha = selected ? .6f : .5f; lineAlpha = 1f; }
 
             var fill = (Color)baseColor; fill.a = fillAlpha;
-            SetMatColor(mr.material, fill);
+            SetMatColor(fillMat, fill);
 
             if (outline)
             {
                 var line = (Color)baseColor; line.a = lineAlpha;
-                SetMatColor(outline.material, line);
-                outline.startColor = line;
-                outline.endColor = line;
+                SetMatColor(lineMat, line);
+                outline.startColor = Color.white;
+                outline.endColor = Color.white;
             }
         }
 

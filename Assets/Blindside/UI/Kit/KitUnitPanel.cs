@@ -46,6 +46,9 @@ namespace Blindside.UI
         public RectMask2D reveal;
         public CanvasGroup group;
         public RectTransform content;
+        /// <summary>The neon circuit frame round the panel (inside the Reveal's margin).</summary>
+        public KitCircuitFrame frame;
+        public const float FrameOutset = 6f;
         public TacticalPanel body;
         public Image headBg;
         public TMP_Text codeText, nameText, kanaText, hpText, hpMaxText;
@@ -78,6 +81,13 @@ namespace Blindside.UI
             gameObject.SetActive(true);
             var theme = UITheme.Current;
             Color c = m.color;
+            // the neon circuit frame round the panel (a panel built before it existed gets it here); a new operator draws it in again
+            if (frame == null && content != null)
+            {
+                var found = content.Find("DecoCircuitFrame");
+                frame = found != null ? found.GetComponent<KitCircuitFrame>() : KitCircuitFrame.Create(content, FrameOutset);
+            }
+            if (frame != null && !noAnim) frame.Restart();
 
             headBg.color = m.foe ? HudKit.FoeHead : theme.ink;
             codeText.text = m.code;

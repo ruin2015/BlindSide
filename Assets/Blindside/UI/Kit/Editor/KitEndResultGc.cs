@@ -22,6 +22,7 @@ namespace Blindside.UITools.EditorTools
                     float t = (frame % 120) * .01f;
                     end.PosePulse(t);
                     end.PoseState(frame % 2 == 0 ? TacticalButton.Visual.Hover : TacticalButton.Visual.Pressed, (frame % 50) * .01f);
+                    end.PoseDrift(frame * .016f);   // (the glass's lattice and scan lines drifting)
                     Canvas.ForceUpdateCanvases();
                 }
                 long bytes = System.GC.GetAllocatedBytesForCurrentThread() - start;

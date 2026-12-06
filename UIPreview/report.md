@@ -1,6 +1,6 @@
 # UI Lint report (v2)
 
-Screen 1440x810 · 0 issues · generated 2026-11-20 23:28
+Screen 1440x810 · 0 issues · generated 2026-12-06 21:03
 
 Severity (for ordering only): clipped = px over (text ×1.5, masked parent ×2) · offscreen = px × 1.5 · overlap = % of the smaller rect · aspect = diff% × 2 · fontsize = (11 − size) × 10 · size = diff% × 2 · layout = 10 (Control Child Size) / diff% × 2 / 5 (ContentSizeFitter).
 
@@ -140,6 +140,7 @@ Operator names and card numbers are normalised to OP / N before grouping.
 | intro_subtitle | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | intro_holo_wipe | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | intro_target_card | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| intro_holo_hud | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | intro_title_wide | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | intro_title_gather | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | intro_briefing_glitch | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
@@ -180,7 +181,7 @@ Operator names and card numbers are normalised to OP / N before grouping.
 | 상태 | 종류 | 요소명 | 위치 | 측정값 | 기대값 | 심각도 |
 |---|---|---|---|---|---|---|
 
-## 미매칭 목록 (LintSpec 표에 없는 Blindside 컴포넌트, 100종)
+## 미매칭 목록 (LintSpec 표에 없는 Blindside 컴포넌트, 101종)
 
 - BattleCallout ×2
 - Brighten ×6
@@ -188,14 +189,14 @@ Operator names and card numbers are normalised to OP / N before grouping.
 - Chip ×157
 - ClickRelay ×5
 - CommandRowButton ×100
-- CornerBrackets ×31
+- CornerBrackets ×71
 - CutCornerGraphic ×203
 - DuelHpBar ×10
 - DuelShape ×95
 - EngagePreview ×5
 - EscHoldSkip ×1
 - ExpGainPopup ×2
-- HazardStripe ×160
+- HazardStripe ×121
 - HubArmoryScreen ×7
 - HubCoopScreen ×2
 - HubHover ×72
@@ -213,7 +214,8 @@ Operator names and card numbers are normalised to OP / N before grouping.
 - HubTopbar ×34
 - HubTourLabels ×1
 - IntroBriefing ×3
-- IntroHoloScreen ×1
+- IntroHoloHud ×1
+- IntroHoloScreen ×2
 - IntroMiaCards ×1
 - IntroSubtitle ×6
 - IntroTitleAssemble ×2
@@ -244,8 +246,8 @@ Operator names and card numbers are normalised to OP / N before grouping.
 - KitTitleLeft ×6
 - KitTitleNoise ×3
 - KitTurnBanner ×5
-- LintIgnoreClip ×1085
-- LintIgnoreOverlap ×600
+- LintIgnoreClip ×1087
+- LintIgnoreOverlap ×601
 - MainMenuScreen ×8
 - OperationResultScreen ×5
 - PauseMenu ×6
@@ -254,7 +256,7 @@ Operator names and card numbers are normalised to OP / N before grouping.
 - PointerEnter ×4
 - ResultScreen ×3
 - SegmentedBar ×345
-- SlantedGraphic ×3620
+- SlantedGraphic ×3584
 - SlantedMask ×291
 - StageClick ×2
 - TacticalOperatorFile ×23
@@ -412,6 +414,7 @@ Operator names and card numbers are normalised to OP / N before grouping.
 | intro_subtitle | 1440x810 | イントロ 台詞 — 全文 |
 | intro_holo_wipe | 1440x810 | イントロ ホログラム切替 — ワイプ途中 |
 | intro_target_card | 1440x810 | イントロ ホログラム — 鎮圧対象カード |
+| intro_holo_hud | 1440x810 | イントロ ホログラム — シティビューア HUD |
 | intro_title_wide | 1440x810 | イントロ 作戦タイトル — 散らばり (t=0.1s) |
 | intro_title_gather | 1440x810 | イントロ 作戦タイトル — 集まる途中 (t=0.5s) |
 | intro_briefing_glitch | 1440x810 | イントロ 作戦概要 — 作戦名グリッチ (t=0.4s) |

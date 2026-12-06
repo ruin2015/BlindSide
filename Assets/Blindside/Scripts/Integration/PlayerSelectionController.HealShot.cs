@@ -3,7 +3,7 @@
 // to the ground point — as an aim does (its facing; put back on cancel). A line runs from the muzzle to the target: green when the shot
 // can reach that ally, red when not. A click fires one round — the pistol's kick, the muzzle flash, a tracer onto the ally — and the hit
 // heals it (StimAbility through AbilitySystem.Use: the heal, the move bonus, the charge, the presenter as before).
-// Reach: HealShotRange m with a clear line (TraceLine: no wall in between), or any ally at co-op rank 8 (ナノボット); SERUM itself:
+// Reach: any distance with a clear line (TraceLine: no wall in between), or any ally at co-op rank 8 (ナノボット); SERUM itself:
 // clicking SERUM injects itself as before (no shot). The AI's stim is unchanged (StimAbility's own spec).
 // Per frame: the aim line is moved, nothing is allocated.
 using UnityEngine;
@@ -39,8 +39,7 @@ namespace Blindside.Integration
                 if (!a.Alive || a.Team != u.Team || a.Captive) continue;
                 if (a == u || (anywhere && a.Placed)) { validAllies.Add(a); continue; }
                 if (!a.Placed) continue;
-                float dx = a.X - u.X, dy = a.Y - u.Y;
-                if (dx * dx + dy * dy > HealShotRange * HealShotRange) continue;
+                // (no distance limit: any ally with a clear line)
                 var path = CombatSystem.TraceLine(map, u.X, u.Y, a.X, a.Y);
                 if (path.Blocked || path.Walls > 0) continue;
                 validAllies.Add(a);

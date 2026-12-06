@@ -96,6 +96,36 @@ namespace Blindside.Rendering
             }
         }
 
+        static Mesh quad;
+        /// <summary>A flat square from −1 to 1 (local XZ), UV 0..1 (u along +x, v along +z), white vertex colour: a textured decal.</summary>
+        public static Mesh Quad
+        {
+            get
+            {
+                if (quad != null) return quad;
+                quad = new Mesh
+                {
+                    name = "FxQuad",
+                    vertices = new[] { new Vector3(-1f, 0f, -1f), new Vector3(1f, 0f, -1f), new Vector3(-1f, 0f, 1f), new Vector3(1f, 0f, 1f) },
+                    uv = new[] { new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 1f), new Vector2(1f, 1f) },
+                    colors = new[] { Color.white, Color.white, Color.white, Color.white },
+                    triangles = new[] { 0, 2, 1, 2, 3, 1 },
+                };
+                quad.RecalculateNormals(); quad.RecalculateBounds();
+                return quad;
+            }
+        }
+
+        /// <summary>An additive textured material (its own instance) for a decal: `tex` × `c`, drawn at `queue`.</summary>
+        public static Material Decal(Texture tex, Color c, int queue)
+        {
+            var m = new Material(Additive) { name = "FX_Decal_" + (tex != null ? tex.name : "none") };
+            if (m.HasProperty("_BaseMap")) m.SetTexture("_BaseMap", tex);
+            if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", c);
+            m.renderQueue = queue;
+            return m;
+        }
+
         /// <summary>A flat shape under `parent` drawn with the additive material (its colour set per frame through a property block).</summary>
         public static Renderer Flat(Transform parent, string name, Mesh mesh)
         {

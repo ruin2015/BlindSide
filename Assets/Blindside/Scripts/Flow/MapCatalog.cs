@@ -85,7 +85,9 @@ namespace Blindside.Flow
             d.operationCode = e.operationCode; d.operationNameJa = e.operationNameJa;
             d.briefWeather = e.briefWeather; d.briefLocation = e.briefLocation; d.briefClock = e.briefClock;
             d.night = e.night; d.rain = e.rain; d.dusk = e.dusk;
-            d.squadKeys = e.squadSize > 0 ? SquadPick.KeysFor(e) : e.squad; d.noAbilities = e.noAbilities;
+            // an operation with a squad size: everyone available is aboard, the deployment drops at most that many (picked there)
+            d.squadKeys = e.squadSize > 0 ? SquadPick.AllFor(d) : e.squad; d.noAbilities = e.noAbilities;
+            d.deployLimit = e.squadSize > 0 ? e.squadSize : 0;
             d.briefOpening = e.briefOpening; d.hostageStandoff = e.hostageStandoff;
             return d;
         }

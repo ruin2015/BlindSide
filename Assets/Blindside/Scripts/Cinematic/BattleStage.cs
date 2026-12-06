@@ -17,7 +17,7 @@ using Blindside.UI;
 
 namespace Blindside.Cinematic
 {
-    public class BattleStage : MonoBehaviour
+    public partial class BattleStage : MonoBehaviour
     {
         public static readonly Vector3 Origin = new Vector3(-400f, 0f, 0f);
         const float ActorX = 4f;
@@ -161,6 +161,8 @@ namespace Blindside.Cinematic
         float busyUntil;                                     // when the queued cuts/impacts are done
 
         const float AimBeat = .26f, FewInterval = .17f, BurstInterval = .075f, AfterBurst = .22f;
+        /// <summary>How wide a shotgun's pellets fan out round the target's chest (metres, up-down and across).</summary>
+        const float PelletSpreadY = .7f, PelletSpreadZ = .9f;
         const float ImpactSeconds = .42f, BurstImpactSeconds = .14f, HeadshotSeconds = .8f, DeathSeconds = 1.25f;
 
         float ImpactTime(ShotEvent e) => e.Headshot ? (Cine(e) ? (volleyZoomed ? HeadshotSeconds : CritLead + HeadshotSeconds) : ImpactSeconds) : e.Shots >= 4 ? BurstImpactSeconds : ImpactSeconds;
@@ -390,13 +392,19 @@ namespace Blindside.Cinematic
         void MuzzleBurst(BattleActor s, BattleActor t, int round)
         {
             if (s.Dead) return;
-            s.Recoil();
-            s.PlayFire();
-            Blindside.UI.BattleSounds.StageGun(s.Unit, round);   // (the report with the flash)
+            // a shotgun: one blast (the recoil, the flash, the report, the shell on the first pellet) and its pellets fanning out
+            bool pellets = CombatSystem.IsShotgun(s.Unit.Weapon);
             Vector3 m = s.Muzzle, dir = new Vector3(s.Dir, 0f, 0f);
-            MuzzleFlash.Play(m, dir);   // particles + its own light, on the gun's muzzle
-            Casing(s);
-            var aim = t.Torso + new Vector3(0f, (float)(rng.NextDouble() - .5) * .2f, (float)(rng.NextDouble() - .5) * .3f);
+            if (!pellets || round == 0)
+            {
+                s.Recoil();
+                s.PlayFire();
+                Blindside.UI.BattleSounds.StageGun(s.Unit, round);   // (the report with the flash)
+                MuzzleFlash.Play(m, dir);   // particles + its own light, on the gun's muzzle
+                Casing(s);
+            }
+            float sy = pellets ? PelletSpreadY : .2f, sz = pellets ? PelletSpreadZ : .3f;
+            var aim = t.Torso + new Vector3(0f, (float)(rng.NextDouble() - .5) * sy, (float)(rng.NextDouble() - .5) * sz);
             Beam(m, aim, new Color32(0xff, 0xf0, 0xb4, 0xff), .03f, .07f);
             FxBullet.Tracer(m, aim);   // the round leaving (the beam, and a particle streak over it)
             Kick?.Invoke(.035f);
@@ -515,45 +523,320 @@ namespace Blindside.Cinematic
         // ================================================================
         readonly List<Material> ownMaterials = new List<Material>();
 
+        // ---- the set follows the map ---------------------------------------------------------------------------------------------
+        // (the old one-street-for-every-map set is UI/Legacy/BattleStage.cs.txt)
+        // Every surface is dressed in the material the map itself wears for that role (MapWallSync / the map's floor planes: whatever
+        // skin the operation gave it), falling back to the stock map materials, then to a plain colour.
+        //   indoor (the unit shot at stands under a roof)
+        //     timber map (its walls wood or siding)  a house room: the map's floorboards, its wall boards with a baseboard and trimmed
+        //         windows (daylight, dusk or night outside), posts, a low ceiling with warm lamps, a door at each end, furniture and
+        //         keepsakes along the walls; the fighters' cover is furniture too (BattleStage.Furniture.cs)
+        //     any other map  a facility hall: the map's indoor floor with hazard lanes, walls of its commonest wall material between
+        //         concrete pillars, pipes, a beamed ceiling with strip lights, crate stacks, a shutter at each end
+        //   outdoor  the street between buildings, their fronts in the map's own wall mix, lit windows by the time of day
+        struct SetLook
+        {
+            public bool indoor, night, dusk, crates, woody;
+            public int wood, hard, steel;   // how many cells of each wall the map has
+            public Material floorIn, floorOut, woodWall, hardWall, steelWall, crate;
+            public Material MainWall => steel > wood && steel > hard && steelWall != null ? steelWall : wood > hard ? woodWall : hardWall;
+        }
+
+        const string FloorPath = "Blindside_MapRoot/Floor";
+
+        static Material FloorOf(bool indoor)
+        {
+            var f = GameObject.Find(FloorPath);
+            var t = f != null ? f.transform.Find(indoor ? "Floor_Inside" : "Floor_Outside") : null;
+            var r = t != null ? t.GetComponent<MeshRenderer>() : null;
+            if (r != null && r.sharedMaterial != null) return r.sharedMaterial;
+            return FindMapMaterial(indoor ? "Mat_Floor_Inside" : "Mat_Floor_Outside");
+        }
+
+        /// <summary>A wall atlas (TutorialStage.AtlasCube: the side face in the lower half, the top plate above).</summary>
+        static bool IsAtlas(Material m) => m != null && (m.name.StartsWith(HouseStreetStage.SidingMat, StringComparison.Ordinal)
+            || m.name.StartsWith(HouseStreetStage.PlanksMat, StringComparison.Ordinal) || m.name.StartsWith(HouseStreetStage.BrickMat, StringComparison.Ordinal)
+            || m.name.StartsWith("M_Wall_Block", StringComparison.Ordinal));
+
+        static SetLook ReadLook(ICombatUnit onRight)
+        {
+            var look = new SetLook { indoor = IsIndoor(onRight) };
+            look.floorIn = FloorOf(true); look.floorOut = FloorOf(false);
+            look.woodWall = MapWallSync.MaterialOf(MapWallSync.BlockKind.Wood) ?? FindMapMaterial("Mat_Wall_Wood");
+            look.hardWall = MapWallSync.MaterialOf(MapWallSync.BlockKind.Hard) ?? FindMapMaterial("Mat_Hard");
+            look.steelWall = FindMapMaterial("ReinforcedSteel") ?? FindMapMaterial("Mat_Wall_Steel");
+            look.crate = MapWallSync.MaterialOf(MapWallSync.BlockKind.Crate) ?? FindMapMaterial("Mat_Crate");
+            // the street operation skins the wall blocks itself (HouseStreetStage: brick for the solid walls, boards for the breakable ones — on the blocks'
+            // renderers, not through MapWallSync): the set takes those
+            if (HouseStreetStage.Active)
+            {
+                look.hardWall = FindMapMaterial(HouseStreetStage.BrickMat) ?? FindMapMaterial(HouseStreetStage.SidingMat) ?? look.hardWall;
+                look.woodWall = FindMapMaterial(HouseStreetStage.PlanksMat) ?? look.woodWall;
+            }
+            var map = MapLibrary.Current;
+            if (map == null) return look;
+            look.night = map.night; look.dusk = map.dusk && !map.night;
+            for (int y = 0; y < map.height; y++)
+                for (int x = 0; x < map.width; x++)
+                {
+                    switch (map.TerrainAt(x, y))
+                    {
+                        case MapTerrain.Solid: look.hard++; break;
+                        case MapTerrain.Breakable: look.wood++; break;
+                        case MapTerrain.Reinforced: look.steel++; break;
+                    }
+                    if (map.crates != null && map.CrateAt(x, y)) look.crates = true;
+                }
+            // a timber map: its main wall is wood, or the operation skinned its walls in siding / boards
+            look.woody = look.wood > look.hard || IsAtlas(look.hardWall) || IsAtlas(look.woodWall);
+            return look;
+        }
+
         void BuildSet(ICombatUnit onRight)
         {
-            var layout = new System.Random(0x51);
-            bool indoor = IsIndoor(onRight);
-            Block(PrimitiveType.Plane, new Vector3(0f, 0f, 0f), new Vector3(4.4f, 1f, 1.6f),
-                Tiled(FindMapMaterial(indoor ? "Mat_Floor_Inside" : "Mat_Floor_Outside"), new Vector2(44f, 16f), new Color(.22f, .24f, .27f))).name = "Street";
+            var look = ReadLook(onRight);
+            if (!look.indoor) { if (HouseStreetStage.Active) BuildYard(look); else BuildStreet(look); }
+            else if (look.woody) BuildHouseRoom(look);
+            else BuildHall(look);
+            BuildCover(look);
+        }
 
-            var wood = Tiled(FindMapMaterial("Mat_Wall_Wood"), new Vector2(3f, 5f), new Color(.36f, .3f, .24f));
-            var hard = Tiled(FindMapMaterial("Mat_Hard"), new Vector2(3f, 5f), new Color(.29f, .32f, .37f));
+        // A wall face from a map material: an atlas shows only its side half, as one band per metre of height (`shared` is that band's
+        // material, tiled (length, .5) by the caller); any other material is one block (`shared` tiled once per metre by the caller).
+        void Face(string name, Vector3 centre, Vector3 size, Material shared, bool atlas)
+        {
+            if (!atlas) { Block(PrimitiveType.Cube, centre, size, shared).name = name; return; }
+            int n = Mathf.Max(1, Mathf.RoundToInt(size.y));
+            float h = size.y / n, y0 = centre.y - size.y / 2f;
+            for (int i = 0; i < n; i++)
+                Block(PrimitiveType.Cube, new Vector3(centre.x, y0 + h * (i + .5f), centre.z), new Vector3(size.x, h, size.z), shared).name = name;
+        }
+
+        /// <summary>`src` tiled for Face over a face `length` long and `height` high.</summary>
+        Material FaceMat(Material src, float length, float height, Color fallback) =>
+            Tiled(src, IsAtlas(src) ? new Vector2(length, .5f) : new Vector2(length, height), fallback);
+
+        // ---- indoor, a timber map: a house room ----------------------------------------------------------------------------------
+        const float RoomH = 3.3f;
+
+        void BuildHouseRoom(SetLook look)
+        {
+            var layout = new System.Random(0x53);
+            Block(PrimitiveType.Plane, Vector3.zero, new Vector3(4.4f, 1f, 1.6f),
+                Tiled(look.floorIn, new Vector2(44f, 16f), new Color(.42f, .3f, .2f))).name = "Floor";
+            var wallSrc = look.woodWall ?? look.hardWall;
+            bool atlas = IsAtlas(wallSrc);
+            var wall = FaceMat(wallSrc, 44f, RoomH, new Color(.55f, .47f, .38f));
+            var trim = Flat(new Color(.86f, .84f, .79f), false);
+            var baseboard = Flat(new Color(.2f, .14f, .1f), false);
+            // what the windows show: daylight, a dusk glow or the night
+            var pane = Flat(look.night ? new Color(.05f, .08f, .14f) : look.dusk ? new Color(1f, .62f, .4f) : new Color(.72f, .84f, .95f), !look.night);
+            var lamp = Flat(new Color(1f, .86f, .6f), true);
+            var bays = new List<Vector3>();   // (the bay's middle, the wall's side, 1 with a window): the furnishings go by them
+            for (int side = -1; side <= 1; side += 2)
+            {
+                float zw = side * (HallHalfZ + .15f);
+                Face("RoomWall", new Vector3(0f, RoomH / 2f, zw), new Vector3(44f, RoomH, .3f), wall, atlas);
+                Block(PrimitiveType.Cube, new Vector3(0f, .08f, zw - side * .17f), new Vector3(44f, .16f, .05f), baseboard).name = "Baseboard";
+                for (float x = -20f; x <= 20f; x += HallBay)
+                {
+                    Block(PrimitiveType.Cube, new Vector3(x, RoomH / 2f, zw - side * .2f), new Vector3(.22f, RoomH, .12f), trim).name = "Post";
+                    float mid = x + HallBay * .5f;
+                    if (mid > 21f) continue;
+                    // a window with a white frame (some bays plain)
+                    bool window = layout.NextDouble() < .7;
+                    bays.Add(new Vector3(mid, side, window ? 1f : 0f));
+                    if (window)
+                    {
+                        float zf = zw - side * .16f;
+                        Block(PrimitiveType.Cube, new Vector3(mid, 1.65f, zf), new Vector3(1.3f, 1.4f, .03f), pane).name = "Window";
+                        Block(PrimitiveType.Cube, new Vector3(mid, 1.65f, zf - side * .02f), new Vector3(.06f, 1.4f, .03f), trim).name = "Mullion";
+                        Block(PrimitiveType.Cube, new Vector3(mid, .92f, zf - side * .03f), new Vector3(1.5f, .08f, .08f), trim).name = "Sill";
+                        Block(PrimitiveType.Cube, new Vector3(mid, 2.38f, zf - side * .02f), new Vector3(1.5f, .08f, .05f), trim).name = "Head";
+                    }
+                }
+            }
+            // the ceiling, low, with a warm lamp in every bay
+            var ceil = Block(PrimitiveType.Cube, new Vector3(0f, RoomH + .05f, 0f), new Vector3(46f, .1f, HallHalfZ * 2f + .6f), Flat(new Color(.62f, .58f, .53f), false));
+            ceil.name = "Ceiling";
+            ceil.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            for (float x = -17.5f; x <= 17.5f; x += HallBay)
+            {
+                var l = Block(PrimitiveType.Cylinder, new Vector3(x, RoomH - .04f, 0f), new Vector3(.5f, .03f, .5f), lamp);
+                l.name = "CeilingLamp";
+                l.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
+            // a door at each end
+            var door = Flat(new Color(.3f, .2f, .13f), false);
+            foreach (float ex in new[] { -22.4f, 22.4f })
+            {
+                Face("EndWall", new Vector3(ex, RoomH / 2f, 0f), new Vector3(.4f, RoomH, HallHalfZ * 2f + .6f), FaceMat(wallSrc, HallHalfZ * 2f, RoomH, new Color(.55f, .47f, .38f)), atlas);
+                Block(PrimitiveType.Cube, new Vector3(ex - Mathf.Sign(ex) * .22f, 1.05f, .8f), new Vector3(.05f, 2.1f, .95f), door).name = "Door";
+                Block(PrimitiveType.Cube, new Vector3(ex - Mathf.Sign(ex) * .24f, 1.1f, .8f), new Vector3(.05f, 2.25f, 1.1f), trim).name = "DoorFrame";
+            }
+            // furniture and keepsakes along the walls (a hall's crates; BattleStage.Furniture.cs)
+            foreach (var bay in bays) FurnishBay(bay, layout);
+        }
+
+        // ---- indoor, any other map: a facility hall ------------------------------------------------------------------------------
+        const float HallHalfZ = 3.4f, HallH = 5.6f, HallBay = 5f;
+
+        void BuildHall(SetLook look)
+        {
+            var layout = new System.Random(0x52);
+            Block(PrimitiveType.Plane, Vector3.zero, new Vector3(4.4f, 1f, 1.6f),
+                Tiled(look.floorIn, new Vector2(44f, 16f), new Color(.22f, .24f, .27f))).name = "Floor";
+            // hazard lanes along both walls and a dashed centre lane
+            var hazard = Hazard(new Vector2(44f / .5f, 1f));
+            foreach (float z in new[] { -2.35f, 2.35f })
+                Block(PrimitiveType.Cube, new Vector3(0f, .004f, z), new Vector3(44f, .01f, .18f), hazard).name = "DecoHazardLane";
+            var paint = Flat(new Color(.78f, .8f, .74f), false);
+            for (float x = -21f; x < 21f; x += 2f)
+                Block(PrimitiveType.Cube, new Vector3(x, .004f, 0f), new Vector3(1f, .01f, .06f), paint).name = "DecoLaneDash";
+
+            // (one tile per metre, like the map's own walls)
+            var wallSrc = look.MainWall;
+            bool wallAtlas = IsAtlas(wallSrc);
+            var wall = FaceMat(wallSrc, 44f, HallH, new Color(.3f, .33f, .37f));
+            var hard = Tiled(look.hardWall, IsAtlas(look.hardWall) ? new Vector2(1f, .5f) : new Vector2(1f, HallH), new Color(.29f, .32f, .37f));
+            var steel = Tiled(look.steelWall, new Vector2(44f, 1f), new Color(.2f, .22f, .25f));
+            var metal = Flat(new Color(.13f, .14f, .16f), false);
+            var pipeA = Flat(new Color(.34f, .36f, .38f), false);
+            var pipeB = Flat(new Color(.55f, .18f, .14f), false);
+            var lamp = Flat(new Color(.86f, .95f, 1f), true);
+            var warn = Flat(new Color(1f, .3f, .2f), true);
+            var vent = Flat(new Color(.06f, .07f, .08f), false);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                float zw = side * (HallHalfZ + .15f);
+                Face("HallWall", new Vector3(0f, HallH / 2f, zw), new Vector3(44f, HallH, .3f), wall, wallAtlas);
+                Block(PrimitiveType.Cube, new Vector3(0f, .25f, zw - side * .17f), new Vector3(44f, .5f, .06f), steel).name = "Skirting";
+                // two pipe runs high on the wall
+                Pipe(new Vector3(0f, 3.7f, zw - side * .32f), .1f, pipeA);
+                Pipe(new Vector3(0f, 4.05f, zw - side * .3f), .07f, side < 0 ? pipeB : pipeA);
+                for (float x = -20f; x <= 20f; x += HallBay)
+                {
+                    Face("Pillar", new Vector3(x, HallH / 2f, zw - side * .3f), new Vector3(.6f, HallH, .5f), hard, IsAtlas(look.hardWall));
+                    // a vent or a warning lamp between the pillars
+                    float mid = x + HallBay * .5f;
+                    if (mid > 21f) continue;
+                    if (layout.NextDouble() < .55)
+                        Block(PrimitiveType.Cube, new Vector3(mid, 2.4f, zw - side * .17f), new Vector3(1.2f, .7f, .04f), vent).name = "DecoVent";
+                    else
+                        Block(PrimitiveType.Cube, new Vector3(mid, 2.9f, zw - side * .18f), new Vector3(.16f, .16f, .06f), warn).name = "DecoWarnLamp";
+                }
+            }
+            // the ceiling (no shadow from it: the sun must not black the hall out), beams across every bay, strip lights between them
+            var ceil = Block(PrimitiveType.Cube, new Vector3(0f, HallH + .05f, 0f), new Vector3(46f, .1f, HallHalfZ * 2f + .6f), metal);
+            ceil.name = "Ceiling";
+            ceil.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            for (float x = -20f; x <= 20f; x += HallBay)
+            {
+                var beam = Block(PrimitiveType.Cube, new Vector3(x, HallH - .25f, 0f), new Vector3(.3f, .45f, HallHalfZ * 2f), metal);
+                beam.name = "Beam";
+                beam.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                if (x + HallBay * .5f > 21f) continue;
+                foreach (float z in new[] { -1.6f, 1.6f })
+                {
+                    var l = Block(PrimitiveType.Cube, new Vector3(x + HallBay * .5f, HallH - .35f, z), new Vector3(1.8f, .06f, .16f), lamp);
+                    l.name = "StripLight";
+                    l.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                }
+            }
+            // a shutter at each end
+            foreach (float ex in new[] { -22.4f, 22.4f })
+            {
+                Face("EndWall", new Vector3(ex, HallH / 2f, 0f), new Vector3(.4f, HallH, HallHalfZ * 2f + .6f), wall, wallAtlas);
+                Block(PrimitiveType.Cube, new Vector3(ex - Mathf.Sign(ex) * .22f, 1.8f, 0f), new Vector3(.06f, 3.6f, 3.6f), steel).name = "Shutter";
+                Block(PrimitiveType.Cube, new Vector3(ex - Mathf.Sign(ex) * .25f, 3.75f, 0f), new Vector3(.08f, .18f, 3.9f), hazard).name = "DecoShutterHazard";
+            }
+            // crate stacks along the walls (the map's crates; else steel drums' worth of hard blocks)
+            var crate = Tiled(look.crate, Vector2.one, new Color(.45f, .36f, .2f));
+            var stack = look.crates ? crate : steel;
+            for (int i = 0; i < 9; i++)
+            {
+                float x = (float)(layout.NextDouble() * 38 - 19), z = (layout.NextDouble() < .5 ? -1 : 1) * (HallHalfZ - .75f);
+                if (Mathf.Abs(Mathf.Abs(x) - ActorX) < 1.6f) continue;   // (clear of the fighters' own cover)
+                int high = 1 + layout.Next(3);
+                for (int k = 0; k < high; k++)
+                {
+                    var c = Block(PrimitiveType.Cube, new Vector3(x + (k == 2 ? .15f : 0f), .45f + k * .9f, z), Vector3.one * .9f, stack);
+                    c.name = "Stack";
+                    c.transform.localRotation = Quaternion.Euler(0f, (float)layout.NextDouble() * 12f - 6f, 0f);
+                }
+            }
+        }
+
+        void Pipe(Vector3 at, float r, Material m)
+        {
+            var p = Block(PrimitiveType.Cylinder, at, new Vector3(r * 2f, 22f, r * 2f), m);
+            p.name = "Pipe";
+            p.transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
+        }
+
+        static Texture2D hazardTex;
+
+        // yellow and black diagonal bands (tiled one per `tiles`)
+        Material Hazard(Vector2 tiles)
+        {
+            if (hazardTex == null)
+            {
+                const int N = 32;
+                hazardTex = new Texture2D(N, N, TextureFormat.RGBA32, true) { name = "SetHazard", wrapMode = TextureWrapMode.Repeat, hideFlags = HideFlags.DontSave };
+                var px = new Color32[N * N];
+                for (int y = 0; y < N; y++)
+                    for (int x = 0; x < N; x++)
+                        px[y * N + x] = ((x + y) % N) < N / 2 ? new Color32(0xe8, 0xb4, 0x1c, 0xff) : new Color32(0x1a, 0x1b, 0x1d, 0xff);
+                hazardTex.SetPixels32(px); hazardTex.Apply(true, false);
+            }
+            var m = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+            m.SetTexture("_BaseMap", hazardTex);
+            m.SetTextureScale("_BaseMap", tiles);
+            m.SetFloat("_Smoothness", .2f);
+            ownMaterials.Add(m);
+            return m;
+        }
+
+        // ---- outdoor: the street ---------------------------------------------------------------------------------------------------
+        void BuildStreet(SetLook look)
+        {
+            var layout = new System.Random(0x51);
+            Block(PrimitiveType.Plane, new Vector3(0f, 0f, 0f), new Vector3(4.4f, 1f, 1.6f),
+                Tiled(look.floorOut, new Vector2(44f, 16f), new Color(.22f, .24f, .27f))).name = "Street";
+
+            bool woodAtlas = IsAtlas(look.woodWall), hardAtlas = IsAtlas(look.hardWall);
+            var wood = FaceMat(look.woodWall, 3.3f, 5f, new Color(.36f, .3f, .24f));
+            var hard = FaceMat(look.hardWall, 3.3f, 5f, new Color(.29f, .32f, .37f));
+            var steelFront = Tiled(look.steelWall, new Vector2(3f, 5f), new Color(.2f, .22f, .25f));
             var windowDark = Flat(new Color(.04f, .05f, .07f), false);
             var windowLit = Flat(new Color(1f, .74f, .38f), true);
+            // the fronts in the map's own mix of walls; more windows lit the darker it is
+            int total = Mathf.Max(1, look.wood + look.hard + look.steel);
+            float pWood = look.wood / (float)total, pSteel = look.steel / (float)total;
+            if (look.wood + look.hard + look.steel == 0) pWood = .5f;
+            double litChance = look.night ? .4 : look.dusk ? .25 : .06;
             const float facade = 3.3f, depth = 2.6f;
             for (int side = -1; side <= 1; side += 2)
                 for (float x = -21f; x < 21f; x += 3.5f)
                 {
                     float h = 3.4f + (float)layout.NextDouble() * 3.4f;
                     float zc = side * (facade + depth / 2f);
-                    Block(PrimitiveType.Cube, new Vector3(x + 1.75f, h / 2f, zc), new Vector3(3.3f, h, depth), layout.NextDouble() < .5 ? wood : hard).name = "Building";
+                    double pick = layout.NextDouble();
+                    var front = pick < pWood ? wood : pick < pWood + pSteel ? steelFront : hard;
+                    bool frontAtlas = front == wood ? woodAtlas : front == hard && hardAtlas;
+                    Face("Building", new Vector3(x + 1.75f, h / 2f, zc), new Vector3(3.3f, h, depth), front, frontAtlas);
                     for (float wy = 1.5f; wy < h - .6f; wy += 1.7f)
                         for (int wx = 0; wx < 2; wx++)
                         {
-                            var mat = layout.NextDouble() < .18 ? windowLit : windowDark;
+                            var mat = layout.NextDouble() < litChance ? windowLit : windowDark;
                             Block(PrimitiveType.Cube, new Vector3(x + .95f + wx * 1.6f, wy, side * (facade - .02f)), new Vector3(.7f, .95f, .06f), mat).name = "Window";
                         }
                 }
             // the street's ends, so a long lens never looks into the void
             foreach (float ex in new[] { -22.5f, 22.5f })
-                Block(PrimitiveType.Cube, new Vector3(ex, 3.5f, 0f), new Vector3(1.5f, 7f, 12f), hard).name = "EndBlock";
+                Face("EndBlock", new Vector3(ex, 3.5f, 0f), new Vector3(1.5f, 7f, 12f), hard, hardAtlas);
 
-            // cover beside each fighter, a barricade further back, rubble along the kerbs, two lamp posts
-            var crate = Tiled(FindMapMaterial("Mat_Crate"), Vector2.one, new Color(.45f, .36f, .2f));
-            foreach (float dir in new[] { 1f, -1f })
-            {
-                float ax = -dir * ActorX;
-                // behind each fighter (as the cameras see them), so the cover frames the shot instead of blocking it
-                Block(PrimitiveType.Cube, new Vector3(ax - dir * .75f, .45f, .95f), Vector3.one * .9f, crate).name = "Cover";
-                Block(PrimitiveType.Cube, new Vector3(ax - dir * 1.3f, .3f, 1.75f), new Vector3(.8f, .6f, .6f), crate).name = "Cover";
-                Block(PrimitiveType.Cube, new Vector3(ax - dir * 2.6f, .32f, -1.1f), new Vector3(1.8f, .64f, .5f), hard).name = "Barricade";
-            }
+            // rubble along the kerbs, three lamp posts
             for (int i = 0; i < 26; i++)
             {
                 float x = (float)(layout.NextDouble() * 36 - 18), z = (float)(layout.NextDouble() < .5 ? -1 : 1) * (2.4f + (float)layout.NextDouble() * .8f);
@@ -568,6 +851,96 @@ namespace Blindside.Cinematic
                 Block(PrimitiveType.Cylinder, p + new Vector3(0f, 1.6f, 0f), new Vector3(.09f, 1.6f, .09f), pole).name = "LampPost";
                 Block(PrimitiveType.Cube, p + new Vector3(0f, 3.2f, -Mathf.Sign(p.z) * .3f), new Vector3(.22f, .1f, .6f), pole).name = "LampArm";
                 Block(PrimitiveType.Cube, p + new Vector3(0f, 3.12f, -Mathf.Sign(p.z) * .55f), new Vector3(.2f, .06f, .3f), windowLit).name = "Lamp";
+            }
+        }
+
+        // ---- outdoor, the street operation (HouseStreetStage): a yard between timber houses ----------------------------------------
+        // The lawn, on the far side (what the cameras look at) three one-storey houses in the map's siding — trimmed windows, a door
+        // and its step, shingled eaves and roof — with hedges in the gaps; on the near side a white picket fence, the sidewalk and
+        // the road; a hedge closes each end. The set's own materials (Resources/Operation/Street), plain colours where one is missing.
+        void BuildYard(SetLook look)
+        {
+            var layout = new System.Random(0x57);
+            Material Street(string name) => Resources.Load<Material>(HouseStreetStage.Folder + name);
+            var lawn = Tiled(Street("M_Street_Lawn"), new Vector2(44f / 6f, 16f / 6f), new Color(.3f, .42f, .2f));
+            Block(PrimitiveType.Plane, Vector3.zero, new Vector3(4.4f, 1f, 1.6f), lawn).name = "Lawn";
+
+            const float front = 3.3f, depth = 4f, wallH = 3.3f, houseL = 11f;
+            bool atlas = IsAtlas(look.hardWall);
+            var siding = FaceMat(look.hardWall, houseL, wallH, new Color(.42f, .34f, .27f));
+            var roof = Street("M_Street_FarRoof") ?? Flat(new Color(.3f, .31f, .33f), false);
+            var trim = Street("M_Street_White") ?? Flat(new Color(.9f, .88f, .82f), false);
+            var hedge = Street("M_Street_Hedge") ?? Flat(new Color(.2f, .36f, .16f), false);
+            var concrete = Street("M_Street_FarConcrete") ?? Flat(new Color(.6f, .6f, .58f), false);
+            var paneDark = Flat(new Color(.1f, .14f, .19f), false);
+            var paneLit = Flat(new Color(1f, .74f, .38f), true);
+            var door = Flat(new Color(.3f, .2f, .14f), false);
+            var gable = Flat(new Color(.36f, .29f, .22f), false);
+            double litChance = look.night ? .5 : look.dusk ? .3 : .08;
+
+            foreach (float cx in new[] { -15f, 0f, 15f })
+            {
+                Face("HouseFront", new Vector3(cx, wallH / 2f, front + depth / 2f), new Vector3(houseL, wallH, depth), siding, atlas);
+                Block(PrimitiveType.Cube, new Vector3(cx, wallH + .12f, front + depth / 2f - .3f), new Vector3(houseL + .8f, .24f, depth + .8f), roof).name = "Eave";
+                // a gable roof: two slopes meeting over the middle, the gable ends filled in steps under them
+                foreach (float s in new[] { -1f, 1f })
+                {
+                    var slope = Block(PrimitiveType.Cube, new Vector3(cx, wallH + .9f, front + depth / 2f + s * 1.12f), new Vector3(houseL + .8f, .2f, 2.75f), roof);
+                    slope.name = "Roof";
+                    slope.transform.localRotation = Quaternion.Euler(s * 32f, 0f, 0f);
+                    for (int g = 0; g < 3; g++)
+                        Block(PrimitiveType.Cube, new Vector3(cx + s * (houseL / 2f - .06f), wallH + .42f + g * .4f, front + depth / 2f),
+                            new Vector3(.12f, .4f, 3.1f - g * 1.2f), gable).name = "Gable";
+                }
+                foreach (float wx in new[] { -3.7f, 3.7f })
+                {
+                    Block(PrimitiveType.Cube, new Vector3(cx + wx, 1.75f, front - .03f), new Vector3(1.4f, 1.6f, .08f), trim).name = "WindowTrim";
+                    Block(PrimitiveType.Cube, new Vector3(cx + wx, 1.75f, front - .05f), new Vector3(1.15f, 1.35f, .08f),
+                        layout.NextDouble() < litChance ? paneLit : paneDark).name = "Window";
+                    Block(PrimitiveType.Cube, new Vector3(cx + wx, 1.75f, front - .08f), new Vector3(.07f, 1.35f, .05f), trim).name = "Mullion";
+                }
+                Block(PrimitiveType.Cube, new Vector3(cx, 1.15f, front - .03f), new Vector3(1.25f, 2.3f, .08f), trim).name = "DoorFrame";
+                Block(PrimitiveType.Cube, new Vector3(cx, 1.08f, front - .05f), new Vector3(1f, 2.1f, .08f), door).name = "Door";
+                Block(PrimitiveType.Cube, new Vector3(cx, .09f, front - .5f), new Vector3(2.2f, .18f, 1f), concrete).name = "Step";
+            }
+            // hedges in the gaps between the houses and across each end
+            foreach (float gx in new[] { -7.5f, 7.5f })
+                Block(PrimitiveType.Cube, new Vector3(gx, .85f, front + 1.1f), new Vector3(4.2f, 1.7f, 1f), hedge).name = "Hedge";
+            foreach (float ex in new[] { -22.5f, 22.5f })
+                Block(PrimitiveType.Cube, new Vector3(ex, 1.4f, 0f), new Vector3(1.4f, 2.8f, 14f), hedge).name = "EndHedge";
+
+            // the near side: picket fence, sidewalk, road
+            const float fenceZ = -3.2f;
+            foreach (float ry in new[] { .35f, .8f })
+                Block(PrimitiveType.Cube, new Vector3(0f, ry, fenceZ + .03f), new Vector3(42f, .07f, .04f), trim).name = "FenceRail";
+            for (float x = -21f; x <= 21f; x += 3f)
+                Block(PrimitiveType.Cube, new Vector3(x, .52f, fenceZ), new Vector3(.1f, 1.05f, .1f), trim).name = "FencePost";
+            for (float x = -14f; x <= 14f; x += .36f)
+                Block(PrimitiveType.Cube, new Vector3(x, .47f, fenceZ - .02f), new Vector3(.09f, .9f, .03f), trim).name = "Picket";
+            Block(PrimitiveType.Cube, new Vector3(0f, .03f, -4.6f), new Vector3(44f, .06f, 2f), concrete).name = "Sidewalk";
+            Block(PrimitiveType.Cube, new Vector3(0f, .02f, -6.9f), new Vector3(44f, .04f, 2.4f), Flat(new Color(.16f, .16f, .17f), false)).name = "Road";
+
+            var pole = Street("M_Street_Pole") ?? Flat(new Color(.12f, .13f, .15f), false);
+            var p = new Vector3(9.5f, 0f, -4.1f);
+            Block(PrimitiveType.Cylinder, p + new Vector3(0f, 1.6f, 0f), new Vector3(.09f, 1.6f, .09f), pole).name = "LampPost";
+            Block(PrimitiveType.Cube, p + new Vector3(0f, 3.2f, .3f), new Vector3(.22f, .1f, .6f), pole).name = "LampArm";
+            Block(PrimitiveType.Cube, p + new Vector3(0f, 3.12f, .55f), new Vector3(.2f, .06f, .3f), paneLit).name = "Lamp";
+        }
+
+        // cover beside each fighter and a barricade further back (both sets)
+        void BuildCover(SetLook look)
+        {
+            // a house room: furniture instead (BattleStage.Furniture.cs)
+            if (look.indoor && look.woody) { BuildFurnitureCover(); return; }
+            var crate = Tiled(look.crate, Vector2.one, new Color(.45f, .36f, .2f));
+            var hard = Tiled(look.hardWall, IsAtlas(look.hardWall) ? new Vector2(1.8f, .5f) : new Vector2(1.8f, .64f), new Color(.29f, .32f, .37f));
+            foreach (float dir in new[] { 1f, -1f })
+            {
+                float ax = -dir * ActorX;
+                // behind each fighter (as the cameras see them), so the cover frames the shot instead of blocking it
+                Block(PrimitiveType.Cube, new Vector3(ax - dir * .75f, .45f, .95f), Vector3.one * .9f, crate).name = "Cover";
+                Block(PrimitiveType.Cube, new Vector3(ax - dir * 1.3f, .3f, 1.75f), new Vector3(.8f, .6f, .6f), crate).name = "Cover";
+                Block(PrimitiveType.Cube, new Vector3(ax - dir * 2.6f, .32f, -1.1f), new Vector3(1.8f, .64f, .5f), hard).name = "Barricade";
             }
         }
 
@@ -896,7 +1269,7 @@ namespace Blindside.Cinematic
                     try { UnityEngine.Object.DestroyImmediate(scripts[i]); } catch (Exception ex) { Debug.LogException(ex); }
                 foreach (var c in clone.GetComponentsInChildren<Collider>(true)) UnityEngine.Object.DestroyImmediate(c);
                 foreach (var t in clone.GetComponentsInChildren<Transform>(true))
-                    if (t != null && t != clone.transform && (t.name == "HealthBar" || t.name == "FacingIndicator" || t.name == "Ring" || t.name == "SelectionRing"))
+                    if (t != null && t != clone.transform && (t.name == "HealthBar" || t.name == "FacingIndicator" || t.name == "Ring" || t.name == "SelectionRing" || t.name == HoloUnitMarker.ObjectName))
                         UnityEngine.Object.DestroyImmediate(t.gameObject);
                 clone.SetActive(true);
                 clone.name = "Actor_" + (u is Blindside.Movement.IOperatorNamed n ? n.Kr : "Unit");

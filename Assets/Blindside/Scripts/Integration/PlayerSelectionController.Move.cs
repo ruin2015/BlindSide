@@ -590,24 +590,28 @@ namespace Blindside.Integration
                 // The deploy phase reuses it (ui.reach = deployMask(), budget 2): every valid drop cell is tinted.
                 bool on = (mode == Mode.Move || mode == Mode.Deploy) && moveReach != null;
                 reachGo.SetActive(on);
-                if (on) { SetMatColor(reachGo.GetComponent<MeshRenderer>().sharedMaterial, mode == Mode.Deploy ? ReachDeploy : moveIsDrone ? ReachDrone : ReachUnit); BuildReachMesh(); }   // ui.isDrone?[124,240,200]:[47,228,255]
+                if (on)
+                {
+                    // the reach as a holographic hex grid (HoloTextures.Hex, world-mapped), brighter than the old flat tint so its lines read
+                    var rc = mode == Mode.Deploy ? ReachDeploy : moveIsDrone ? ReachDrone : ReachUnit;   // ui.isDrone?[124,240,200]:[47,228,255]
+                    SetMatColor(reachGo.GetComponent<MeshRenderer>().sharedMaterial, new Color(rc.r, rc.g, rc.b, Mathf.Min(1f, rc.a * ReachHexBoost)));
+                    BuildReachMesh();
+                }
             }
+            if (reachGo.activeSelf && !UIMotionSettings.reduceMotion)
+                reachGo.GetComponent<MeshRenderer>().sharedMaterial.SetTextureOffset("_BaseMap", new Vector2(0f, Time.unscaledTime * ReachHexDrift));
 
-            // syncUIHelpers(): ribbonGeo(P,.1,.07) + RingGeometry(.3,.4) at the end + #pathLbl
+            // the path being drawn: the holographic chevron stream with its end marker (HoloPath; the old ribbon and ring stay off) + #pathLbl
             var P = movePath != null && movePath.Count > 1 ? movePath : null;
             string k = P != null ? P.Count + ":" + P[P.Count - 1].x.ToString("0.00") + P[P.Count - 1].y.ToString("0.00") : "";
             if (k != builtPathKey)
             {
                 builtPathKey = k;
-                if (P != null) BuildRibbon(pathMesh, P, .1f, .07f); else pathMesh.Clear();
+                if (P != null) holoPath.SetPath(P, .07f); else holoPath.Hide();
             }
-            pathGo.SetActive(P != null);
-            pathEndGo.SetActive(P != null);
-            if (P != null)
-            {
-                var l = P[P.Count - 1];
-                pathEndGo.transform.position = GridSpace.GridToWorld(l.x, l.y, .07f);
-            }
+            if (P == null) holoPath.Hide();
+            if (pathGo.activeSelf) pathGo.SetActive(false);
+            if (pathEndGo.activeSelf) pathEndGo.SetActive(false);
 
             var cam = Cam;
             if (P != null && pathLbl != null && cam != null)
@@ -638,7 +642,14 @@ namespace Blindside.Integration
             var ring = BuildRingMesh(.3f, .4f, 32);
             pathEndGo = MakeMeshObject("PathEnd", root, ring, PathYellow, 3006);
             reachGo.SetActive(false); pathGo.SetActive(false); pathEndGo.SetActive(false);
+            reachGo.GetComponent<MeshRenderer>().sharedMaterial.SetTexture("_BaseMap", HoloTextures.Hex);
+            holoPath = HoloPath.Create(root, HoloPath.Style.Move);
         }
+
+        HoloPath holoPath;
+        /// <summary>The reach's hex grid: its colour's alpha × this (the texture's fill is faint, its lines bright); its slow drift (UV/s);
+        /// the grid's size (UV per metre: one tile is two hexagons across).</summary>
+        const float ReachHexBoost = 2.1f, ReachHexDrift = .04f, ReachHexScale = .62f;
 
         static GameObject MakeMeshObject(string name, Transform parent, Mesh mesh, Color color, int queue)
         {
@@ -666,7 +677,7 @@ namespace Blindside.Integration
 
         void BuildReachMesh()
         {
-            var verts = new List<Vector3>(); var tris = new List<int>();
+            var verts = new List<Vector3>(); var tris = new List<int>(); var uvs = new List<Vector2>();
             int W = MapGrid.Width, H = map.Height;
             for (int k = 0; k < W * H && k < moveReach.Length; k++)
             {
@@ -676,10 +687,12 @@ namespace Blindside.Integration
                 verts.Add(GridSpace.GridToWorld(x + .5f, y - .5f, .03f));
                 verts.Add(GridSpace.GridToWorld(x + .5f, y + .5f, .03f));
                 verts.Add(GridSpace.GridToWorld(x - .5f, y + .5f, .03f));
+                // (the hex grid mapped by position: seamless across the cells)
+                for (int i = v; i < v + 4; i++) uvs.Add(new Vector2(verts[i].x * ReachHexScale, verts[i].z * ReachHexScale * (128f / 74f)));   // (the tile is 128×74: its hexagons kept regular)
                 tris.Add(v); tris.Add(v + 1); tris.Add(v + 2); tris.Add(v); tris.Add(v + 2); tris.Add(v + 3);
             }
             reachMesh.Clear();
-            reachMesh.SetVertices(verts); reachMesh.SetTriangles(tris, 0); reachMesh.RecalculateBounds();
+            reachMesh.SetVertices(verts); reachMesh.SetUVs(0, uvs); reachMesh.SetTriangles(tris, 0); reachMesh.RecalculateBounds();
         }
 
         /// <summary>ribbonGeo(pts,w,y): one flat quad per leg, w wide, at height y.</summary>

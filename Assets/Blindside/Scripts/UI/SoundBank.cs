@@ -39,6 +39,8 @@ namespace Blindside.UI
         TextBlip, TextBlipFemale, Choice, Purchase, Equip, Gift, Cook, TimePass,   // (TextBlip: a man's line typing on; …Female: a woman's)
         // ---- ambience (loops) ----
         AmbRain, AmbWind, AmbIndoor, AmbHub,
+        // ---- events ----
+        Alarm,   // (the training hall's emergency call: a looping alarm bell)
     }
 
     public class SoundBank : MonoBehaviour

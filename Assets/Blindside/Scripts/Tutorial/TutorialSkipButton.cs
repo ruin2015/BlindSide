@@ -22,7 +22,8 @@ namespace Blindside.Tutorial
         public TMP_Text label;
         public Image box;
         public System.Action OnSkip;
-        float held, downFor; bool down, fired, taken;
+        public RawImage scan;
+        float held, downFor, drift; bool down, fired, taken;
 
         public float Duration => HoldTime;
 
@@ -33,6 +34,7 @@ namespace Blindside.Tutorial
         {
             if (fired) return;
             float dt = Time.unscaledDeltaTime;
+            if (!UIMotionSettings.reduceMotion) { drift = Mathf.Repeat(drift + dt, 1000f); HoloSkin.PoseScan(scan, drift); }
             var kb = Keyboard.current;
             if (PauseMenu.IsOpen) down = false;                                   // the menu's ESC
             else if (kb != null)
@@ -66,28 +68,34 @@ namespace Blindside.Tutorial
             rt.anchoredPosition = new Vector2(-Right, Bottom); rt.sizeDelta = new Vector2(W, H);
             var b = rt.gameObject.AddComponent<TutorialSkipButton>();
 
+            // holographic glass (HoloSkin; the flat ink chip is UI/Legacy/TutorialSkipButton.cs.txt): scan lines drifting in it, a cyan
+            // band on the left, a cyan edge along the top, the hold bar in cyan along the bottom
             b.box = rt.gameObject.AddComponent<Image>();
-            b.box.color = new Color(UIPalette.Ink.r, UIPalette.Ink.g, UIPalette.Ink.b, .92f);
+            b.box.color = HoloSkin.Glass;
             b.box.raycastTarget = false;      // (no clicks: ESC is the skip)
             rt.gameObject.AddComponent<SlantedGraphic>().Set(SlantedGraphic.Size.Custom, SlantedGraphic.Direction.Right, Slant);
+            b.scan = HoloSkin.Scan(rt);
+            b.scan.gameObject.AddComponent<SlantedGraphic>().Set(SlantedGraphic.Size.Custom, SlantedGraphic.Direction.Right, Slant);
+            HoloSkin.PoseScan(b.scan, 0f);
 
             var band = NewRect("DecoSkipBand", rt);
             band.anchorMin = new Vector2(0f, 0f); band.anchorMax = new Vector2(0f, 1f); band.pivot = new Vector2(0f, .5f);
             band.sizeDelta = new Vector2(4f + Slant, 0f); band.anchoredPosition = Vector2.zero;
-            var bandImg = band.gameObject.AddComponent<Image>(); bandImg.color = UIPalette.Blue; bandImg.raycastTarget = false;
+            var bandImg = band.gameObject.AddComponent<Image>(); bandImg.color = HoloSkin.Cyan; bandImg.raycastTarget = false;
             band.gameObject.AddComponent<SlantedGraphic>().Set(SlantedGraphic.Size.Custom, SlantedGraphic.Direction.Right, Slant);
+            HoloSkin.EdgeLine(rt, "DecoEdgeTop", true, 1f, Slant + 4f, 0f, HoloSkin.Alpha(HoloSkin.Cyan, .7f));
 
-            var tag = Text(rt, "ESC", 12, UIPalette.Blue, UITheme.TextRole.Display, "Tag");
+            var tag = Text(rt, "ESC", 12, HoloSkin.Cyan, UITheme.TextRole.Display, "Tag");
             tag.characterSpacing = 10f;
             Place(tag.rectTransform, 24f, 0f, 60f, H);
-            b.label = Text(rt, Label, 14, Color.white, UITheme.TextRole.Body, "Label");
+            b.label = Text(rt, Label, 14, HoloSkin.TextWhite, UITheme.TextRole.Body, "Label");
             Place(b.label.rectTransform, 80f, 0f, W - 80f - 14f, H);
 
             // the hold bar along the bottom edge
             var fill = NewRect("HoldFill", rt);
             fill.anchorMin = fill.anchorMax = new Vector2(0f, 0f); fill.pivot = new Vector2(0f, 0f);
             fill.anchoredPosition = new Vector2(Slant * .5f, 0f); fill.sizeDelta = new Vector2(0f, 3f);
-            var fi = fill.gameObject.AddComponent<Image>(); fi.color = UIPalette.Accent; fi.raycastTarget = false;
+            var fi = fill.gameObject.AddComponent<Image>(); fi.color = HoloSkin.Cyan; fi.raycastTarget = false;
             b.fill = fill;
 
             b.Evaluate(0f);

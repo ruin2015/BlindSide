@@ -164,6 +164,7 @@ namespace Blindside.UITools.EditorTools
             new State { name = UIPreviewIntro.SubtitleFull, label = "イントロ 台詞 — 全文", build = s => UIPreviewIntro.BuildSubtitle(s, 3f) },
             new State { name = UIPreviewIntro.HoloWipe, label = "イントロ ホログラム切替 — ワイプ途中", build = UIPreviewIntro.BuildHoloWipe },
             new State { name = UIPreviewIntro.TargetCard, label = "イントロ ホログラム — 鎮圧対象カード", build = UIPreviewIntro.BuildTargetCard },
+            new State { name = UIPreviewIntro.HoloHud, label = "イントロ ホログラム — シティビューア HUD", build = UIPreviewIntro.BuildHoloHud },
             new State { name = UIPreviewIntro.TitleWide, label = "イントロ 作戦タイトル — 散らばり (t=0.1s)", build = s => UIPreviewIntro.BuildTitle(s, .1f) },
             new State { name = UIPreviewIntro.TitleGather, label = "イントロ 作戦タイトル — 集まる途中 (t=0.5s)", build = s => UIPreviewIntro.BuildTitle(s, .5f) },
             new State { name = UIPreviewIntro.BriefingGlitch, label = "イントロ 作戦概要 — 作戦名グリッチ (t=0.4s)", build = s => UIPreviewIntro.BuildBriefing(s, .4f) },

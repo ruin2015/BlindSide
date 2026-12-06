@@ -31,6 +31,7 @@ namespace Blindside.Integration
         static readonly Color StimPurple = new Color32(0xb9, 0x8c, 0xff, 0xff);    // 0xb98cff
         static readonly Color InvalidRed = new Color32(0xff, 0x3b, 0x54, 0xff);    // 0xff3b54
         static readonly Color ShieldSlab = new Color32(0xa8, 0xd4, 0xff, 0xff);    // 0xa8d4ff
+        static readonly Color ScanCyan = new Color32(0x4f, 0xe0, 0xff, 0xff);      // the holo scan's reach
 
         readonly List<SimUnit> validAllies = new List<SimUnit>();
         readonly HashSet<int> validCells = new HashSet<int>();                     // y*Width+x
@@ -45,6 +46,14 @@ namespace Blindside.Integration
         bool StartSupportAbility(SimUnit u, AbilitySpec sp)
         {
             validAllies.Clear(); validCells.Clear();
+            if (sp.Kind == AbilityTargetKind.Instant && u.AbilityKey == "holo")
+            {
+                // SILENCE's ホロスキャン: its reach shown round her first (SyncSupportAbilityHelpers), a click sets it off
+                SetHint("ホロスキャンを起動しますか？",
+                        "範囲 " + HoloScanAbility.Radius(u).ToString("0") + "m 以内の敵ガジェットを無力化 · 左クリックで起動",
+                        ("cancel", "ESC キャンセル", false));
+                return true;
+            }
             if (sp.Kind == AbilityTargetKind.Instant)
             {
                 busy = true; HideHint();
@@ -60,7 +69,7 @@ namespace Blindside.Integration
                     HealShotTargets(u, sp);
                     BeginHealAim(u);
                     SetHint("回復弾を撃つ味方を選択してください",
-                        (sp.Range > 100f ? "どこにいる味方でも" : HealShotRange.ToString("0") + "m以内・射線が通る味方") + " (自分をクリックで投与) · 回復 " + StimAbility.Heal(u),
+                        (sp.Range > 100f ? "どこにいる味方でも" : "射線が通る味方") + " (自分をクリックで投与) · 回復 " + StimAbility.Heal(u),
                         ("cancel", "ESC キャンセル", false));
                     return true;
                 }
@@ -115,6 +124,7 @@ namespace Blindside.Integration
                 if (!BattlefieldCamera.GroundAt(screenPos, out var g) || !validCells.Contains(g.y * MapGrid.Width + g.x)) { SfxNoise.Click(); return true; }
                 target = AbilityTarget.FromPoint(g.x, g.y);
             }
+            else if (abilitySpec.Kind == AbilityTargetKind.Instant) target = AbilityTarget.Instant;   // (the holo scan's confirming click)
             else return false;
             busy = true; HideHint();
             mode = Mode.Busy;
@@ -138,7 +148,8 @@ namespace Blindside.Integration
             bool abilityMode = mode == Mode.Ability && uiUnit != null;
             bool allyOn = abilityMode && abilitySpec.Kind == AbilityTargetKind.Ally && validAllies.Count > 0;
             bool pointOn = abilityMode && abilitySpec.Kind == AbilityTargetKind.Point && validCells.Count > 0;
-            if (!allyOn && !pointOn && supportRoot == null) return;
+            bool scanOn = abilityMode && abilitySpec.Kind == AbilityTargetKind.Instant;   // (the holo scan waiting for its click: its reach)
+            if (!allyOn && !pointOn && !scanOn && supportRoot == null) return;
             EnsureSupportHelpers();
 
             // ---- ally rings: RingGeometry(.52,.6) at y .05, 0xb98cff; the selected unit's own ring pulses ----
@@ -179,6 +190,17 @@ namespace Blindside.Integration
                     SetMatColor(effDiscMat, new Color(col.r, col.g, col.b, .18f));
                     SetMatColor(effRingMat, col);
                 }
+            }
+            if (scanOn)
+            {
+                // the scan's reach round SILENCE, pulsing a little
+                hoverOn = true;
+                float r = HoloScanAbility.Radius(uiUnit), pulse = 1f + .015f * Mathf.Sin(Time.unscaledTime * 6f);
+                effDiscGo.transform.position = GridSpace.GridToWorld(uiUnit.X, uiUnit.Y, .05f);
+                effRingGo.transform.position = GridSpace.GridToWorld(uiUnit.X, uiUnit.Y, .055f);
+                effDiscGo.transform.localScale = effRingGo.transform.localScale = new Vector3(r * pulse, r * pulse, r * pulse);
+                SetMatColor(effDiscMat, new Color(ScanCyan.r, ScanCyan.g, ScanCyan.b, .14f));
+                SetMatColor(effRingMat, ScanCyan);
             }
             effDiscGo.SetActive(hoverOn);
             effRingGo.SetActive(hoverOn);

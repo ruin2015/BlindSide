@@ -25,7 +25,7 @@ Material:
     m_TexEnvs: []
     m_Ints: []
     m_Floats:
-    - _CloudCover: 0.62
+    - _CloudCover: 0.45
     - _CloudScale: 0.9
     - _CloudSpeed: 0.006
     - _SunSize: 0.0012

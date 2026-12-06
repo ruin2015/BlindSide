@@ -368,10 +368,10 @@ namespace Blindside.Turns
                     if (MoveEnded(u)) yield break;
                 }
             }
-            if (!placed && Roamer(u))
+            if (!placed && (Roamer(u) || (!IsGuard(u) && Dist(nearest.X, nearest.Y, u.X, u.Y) <= HearRadius)))
             {
-                // out of reach, or no firing cell this turn: a roamer shifts to hold an angle on the enemy from range
-                yield return Reposition(u, nearest.X, nearest.Y, weaponRange, RoamLeash, true);
+                // out of reach, or no firing cell this turn: a roamer — or anyone in earshot but the guard — closes in to hold an angle on it
+                yield return Reposition(u, nearest.X, nearest.Y, weaponRange * (Roamer(u) ? 1f : .7f), Roamer(u) ? RoamLeash : AnchorLeash * 1.5f, true);
                 if (MoveEnded(u)) yield break;
             }
 
@@ -380,6 +380,8 @@ namespace Blindside.Turns
             {
                 target = BestTarget(u);
                 if (target != null) yield return FireAt(u, target);
+                // known only through a camera / another's sight: a try at it through the soft walls
+                else yield return BlindFire(u, nearest);
             }
         }
 
@@ -402,7 +404,47 @@ namespace Blindside.Turns
         List<Vector2Int> threats;
         int threatsPhase = -1;
 
-        public void NoteIntel(float x, float y) { intelPos = new Vector2(x, y); intelPhase = defPhase; }
+        public void NoteIntel(float x, float y) { intelPos = new Vector2(x, y); intelPhase = defPhase; intelSpotted = false; }
+
+        /// <summary>Something the defence heard or saw at (x, y): a shot, a wall coming down, an engagement — or, `spotted`, an attacker
+        /// seen there by a camera / sensor (then the defenders also try a shot at it). Defenders other than the hostage's guard move on it
+        /// (DefendIdle / DefendTurn), from as far as HearRadius.</summary>
+        public void NoteNoise(float x, float y, bool spotted) { intelPos = new Vector2(x, y); intelPhase = defPhase; intelSpotted = spotted; }
+        bool intelSpotted;
+        /// <summary>How far a defender hears / reacts to intel; how close it goes to a heard noise; how many walls a shot at a spotted
+        /// attacker may go through.</summary>
+        const float HearRadius = 18f, NoiseApproach = 3f;
+        const int BlindWalls = 2;
+
+        /// <summary>A shot at `e`, seen by the team's gadgets but not by `u` itself — through soft walls (no more than BlindWalls), only
+        /// when the line isn't blocked and `e` is within the gun's reach.</summary>
+        IEnumerator BlindFire(ITurnUnit u, ITurnUnit e)
+        {
+            if (u.Acted || !e.Alive || e.IsHostage) yield break;
+            var path = combat.TraceLine(u, e);
+            if (path.Walls > BlindWalls || !CombatSystem.CanShoot(u, e, path)) yield break;
+            u.Facing = Mathf.Atan2(e.Y - u.Y, e.X - u.X);
+            yield return combat.Engagement(u, e, BlindFireBody(u, e, path));
+        }
+
+        IEnumerator BlindFireBody(ITurnUnit u, ITurnUnit e, ShotPath path)
+        {
+            yield return combat.Shoot(u, e, path, false);
+            u.Acted = true;
+        }
+
+        /// <summary>The attacker standing where the spotted intel is (within a step of it), if one still does.</summary>
+        ITurnUnit SpottedAt(Vector2 p)
+        {
+            ITurnUnit best = null; float bd = 1.6f;
+            foreach (var e in units)
+            {
+                if (!e.Alive || e.Team == OperatorTeam.Defense || e.IsHostage) continue;
+                float d = Dist(e.X, e.Y, p.x, p.y);
+                if (d < bd) { bd = d; best = e; }
+            }
+            return best;
+        }
         bool HasIntel => defPhase - intelPhase <= IntelTurns;
 
         bool Roamer(ITurnUnit u)
@@ -475,10 +517,20 @@ namespace Blindside.Turns
             if (HasIntel)
             {
                 focus = intelPos;
-                if (roam)
+                // a shot heard, a wall broken, an engagement, a camera's sighting: every defender in earshot but the hostage's guard goes
+                // to see — close to a noise, to firing distance of a sighting (roamers as before: to their gun's range)
+                bool inEar = Dist(u.X, u.Y, focus.x, focus.y) <= HearRadius;
+                if (roam || (!guard && inEar))
                 {
-                    yield return Reposition(u, focus.x, focus.y, u.Weapon.range, leashR, true);
+                    float pref = roam ? u.Weapon.range : intelSpotted ? u.Weapon.range * .7f : NoiseApproach;
+                    yield return Reposition(u, focus.x, focus.y, pref, roam ? leashR : AnchorLeash * 1.5f, true);
                     if (MoveEnded(u)) yield break;
+                }
+                // a sighting: a shot at it from here (through soft walls) if it isn't in plain sight
+                if (intelSpotted && !u.Acted && BestTarget(u) == null)
+                {
+                    var spotted = SpottedAt(focus);
+                    if (spotted != null) { yield return BlindFire(u, spotted); if (MoveEnded(u)) yield break; }
                 }
             }
             else

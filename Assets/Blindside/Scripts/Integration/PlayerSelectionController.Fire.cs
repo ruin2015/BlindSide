@@ -263,14 +263,26 @@ namespace Blindside.Integration
         IEnumerator FireRoutine(SimUnit u, float ang)
         {
             bool acted = u.Acted;
-            var aimed = TutorialGate.Active || TutorialGate.Guided ? FireCast(u, ang) : default;   // what the shot went at (the tutorial judges it)
+            var aimed = FireCast(u, ang);   // what the shot went at (the tutorial judges it; a miss is told from it)
             if (TutorialGate.Active) { TutorialGate.LastShotAngle = ang; TutorialGate.LastShotWalls = aimed.walls; }
-            yield return FireDirection(u, ang);
+            // whether any of the shooter's rounds found its mark (a shield stopping it counts as a miss)
+            bool landed = false;
+            System.Action<ShotEvent> onShot = e => { if (e.Attacker == u && e.Hit && !e.ShieldBlocked) landed = true; };
+            if (combat != null) combat.OnShot += onShot;
+            try { yield return FireDirection(u, ang); }
+            finally { if (combat != null) combat.OnShot -= onShot; }
             busy = false;
             UnitsChanged?.Invoke();
             if (turns == null || turns.Over) yield break;
             // a gadget shot left the action unspent: the unit carries on
             if (!u.Acted && !acted && u.Alive) SelectUnit(u);
+            // a shot that hit nothing (no round landed, no wall broken): the attack is spent (u.Acted) but the action isn't — the unit
+            // can still move, change its view, use its ability… and ends when the player ends it
+            else if (u.Alive && !landed && aimed.breachPanel < 0 && !aimed.gadget.HasValue && !TutorialGate.Active && !TutorialGate.Guided)
+            {
+                Log($"{KrOf(u)}: 命中なし — 攻撃以外の行動は続けられます", "");
+                SelectUnit(u);
+            }
             else EndUnit(u);
             TutorialGate.RaiseShotFinished(u, aimed.unit, aimed.gadget.HasValue);
         }
@@ -393,27 +405,36 @@ namespace Blindside.Integration
                 aimMesh = new Mesh { name = "AimLine" };
                 // R.aim: mkBasic(0xff3b54,{transparent:true,opacity:.85,depthWrite:false}), renderOrder 6
                 aimGo = MakeMeshObject("Aim", root, aimMesh, new Color(AimRed.r, AimRed.g, AimRed.b, .85f), 3006);
-                // R.aimDot: RingGeometry(.22,.32,32), 0xff3b54
+                // the aim's end: a reticle that is a turning orange triangle while the line finds nobody and folds into a red
+                // square once an enemy is in it (AimReticle; the old pulsing ring, R.aimDot, before it)
                 aimDotGo = MakeMeshObject("AimDot", root, BuildRingMesh(.22f, .32f, 32), AimRed, 3006);
+                aimReticle = AimReticle.Attach(aimDotGo);
+                // the line of fire: a blade of red-orange light with chevrons racing to the end (HoloPath; the old dashed line stays off)
+                aimBlade = HoloPath.Create(root, HoloPath.Style.Fire);
                 aimGo.SetActive(false); aimDotGo.SetActive(false);
             }
 
             bool A = mode == Mode.Fire && hasFireCast && uiUnit != null;
-            aimGo.SetActive(A); aimDotGo.SetActive(A);
-            if (!A) { builtAimKey = ""; return; }
+            if (aimGo.activeSelf) aimGo.SetActive(false);
+            aimDotGo.SetActive(A);
+            if (!A) { builtAimKey = ""; aimBlade.Hide(); return; }
 
             var u = uiUnit; var end = fireCast.end;
             string key = $"{u.X:0.000},{u.Y:0.000}>{end.x:0.000},{end.y:0.000}";
             if (key != builtAimKey)
             {
                 builtAimKey = key;
-                BuildDashedLine(aimMesh, new Vector2(u.X, u.Y), end, .05f, .08f, .28f, .16f);
+                aimBlade.SetLine(new Vector2(u.X, u.Y), end, .08f);
             }
-            aimDotGo.transform.position = GridSpace.GridToWorld(end.x, end.y, .08f);
-            // const s=1+.15*Math.sin(t/90) — t in ms
-            float s = 1f + .15f * Mathf.Sin(Time.unscaledTime * 1000f / 90f);
-            aimDotGo.transform.localScale = new Vector3(s, s, s);
+            aimDotGo.transform.position = GridSpace.GridToWorld(end.x, end.y, .085f);
+            bool locked = (fireCast.unit != null && fireCast.unit.Team != u.Team && !fireCast.unit.IsHostage) || fireCast.gadget.HasValue;   // (an enemy / an enemy gadget in the line: the lock)
+            aimReticle.SetLocked(locked);
+            aimBlade.SetHot(locked);
         }
+
+        HoloPath aimBlade;
+
+        AimReticle aimReticle;
 
         /// <summary>A flat dashed ribbon a→b (grid coords), w wide at height h: `dash` on, `gap` off.</summary>
         static void BuildDashedLine(Mesh mesh, Vector2 a, Vector2 b, float w, float h, float dash, float gap)

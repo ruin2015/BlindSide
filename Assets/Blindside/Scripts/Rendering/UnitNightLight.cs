@@ -21,8 +21,9 @@ namespace Blindside.Rendering
             if (glow == null)
             {
                 glow = NewLight("NightGlow", LightType.Point, new Vector3(0f, 1.6f, 0f), Quaternion.identity);
-                glow.range = ally ? 3.2f : 2.2f;
-                glow.intensity = ally ? .9f : .7f;
+                // (an enemy's glow only lifts the figure out of the dark: HoloUnitMarker flags it, a strong red pool would drown that)
+                glow.range = ally ? 3.2f : 1.8f;
+                glow.intensity = ally ? .9f : .35f;
                 glow.color = ally ? AllyGlow : FoeGlow;
             }
             if (ally && torch == null)

@@ -13,6 +13,27 @@ namespace Blindside.UITools.EditorTools
         public const string Briefing = "intro_briefing", BriefingIn = "intro_briefing_in", BriefingGlitch = "intro_briefing_glitch";
         public const string TitleWide = "intro_title_wide", TitleGather = "intro_title_gather";
         public const string TargetCard = "intro_target_card";
+        public const string HoloHud = "intro_holo_hud";
+
+        /// <summary>The city viewer's screen over the hologram (IntroHoloHud), everything in: tabs, both boxes with their leader
+        /// lines (to stand-in points — there is no camera here), the block tags; over the stand-in picture.</summary>
+        public static void BuildHoloHud(UIPreview.Stage s)
+        {
+            var canvas = s.NewCanvas("IntroHoloHud_Canvas", UITheme.CanvasKind.Menu, 0);
+            var screen = IntroHoloScreen.Build(canvas.transform, 0);
+            screen.enabled = false;
+            screen.Play(StandIn());
+            Canvas.ForceUpdateCanvases();
+            screen.Evaluate(screen.Duration);
+            var hud = IntroHoloHud.Build(canvas.transform);
+            hud.enabled = false;
+            hud.Play(new IntroHoloHud.Info
+            {
+                size = "20m × 14m", threat = "武装勢力 推定2名", hostages = "人質 1名", grid = "12 - 08", hostageAt = 5.1f,
+            }, screen.transform);
+            Canvas.ForceUpdateCanvases();
+            hud.Evaluate(6.2f);
+        }
 
         /// <summary>The first operation's hologram: the organisation's card (no 3D: over the plain backdrop).</summary>
         public static void BuildTargetCard(UIPreview.Stage s)

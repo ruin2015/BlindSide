@@ -7,6 +7,12 @@
 //   entrance     a doorway in the west wall (two sliding panels, a glowing frame) and a short dark corridor outside it — where the
 //                entrance shot starts; a ceiling with light panels for that first-person shot only (SetCeiling)
 // The textures are painted once (procedural), the materials are the URP Lit shader with an emission map.
+//
+// That is the old hall, kept as the fallback. The training map (SetW x SetH) now gets the set instead — Resources/Tutorial/Hall/
+// TrainingHallSet.prefab, assembled by Blindside > Tutorial > Build Training Hall Set (TrainingHallSetBuilder): a warehouse of 6 m
+// modules in a forest clearing, with the same moving parts (DoorPanelL / DoorPanelR, HallCeiling). There the map's walls are a block
+// shoot house: concrete block (solid), plywood (breakable), steel plate (reinforced) — one atlas each (AtlasCube: the side face in the
+// lower three quarters, the top face above), M_Wall_*.mat beside the set.
 using System.Collections.Generic;
 using UnityEngine;
 using Blindside.Map;
@@ -16,7 +22,13 @@ namespace Blindside.Tutorial
 {
     public class TutorialStage : MonoBehaviour
     {
-        public const float WallHeight = 2.4f, HardHeight = 2.6f, HallHeight = 6f, Margin = 3f, DoorWidth = 2.4f, DoorHeight = 3f;
+        public const float WallHeight = 2.4f, HardHeight = 2.6f, HallHeight = 6f, Margin = 4f, DoorWidth = 3f, DoorHeight = 2.9f;
+        /// <summary>The set (TrainingHallSet.prefab): the map size it is built for and its interior in grid coordinates — 24 m x 30 m,
+        /// the west wall's door module centred on DoorRow.</summary>
+        public const int SetW = 16, SetH = 16;
+        public const float HallX0 = -Margin - .5f, HallX1 = SetW - .5f + Margin, HallY0 = DoorRow - 21f, HallY1 = DoorRow + 9f;
+        public const string SetResource = "Tutorial/Hall/TrainingHallSet", SetMaterials = "Tutorial/Hall/";
+        public static readonly Color SetAmbient = new Color(.58f, .6f, .63f), SetSky = new Color(.5f, .58f, .64f, 1f);
         public const float CorridorLength = 8f, CorridorHeight = 3.2f;
         public static readonly Color Glow = new Color(.18f, .62f, 1f);
         const float GlowHdr = 3.2f;
@@ -31,6 +43,8 @@ namespace Blindside.Tutorial
         readonly List<(Renderer r, bool enabled)> mutedRenderers = new List<(Renderer, bool)>();
         readonly List<(Transform t, Vector3 scale)> raised = new List<(Transform, Vector3)>();
         readonly List<Object> owned = new List<Object>();
+        readonly List<(MeshFilter mf, Mesh mesh)> remeshed = new List<(MeshFilter, Mesh)>();
+        static Mesh atlasCube;
         CameraClearFlags camFlags; Color camBg; bool camSaved;
         UnityEngine.Rendering.AmbientMode ambMode; Color ambLight; bool ambSaved;
 
@@ -53,6 +67,8 @@ namespace Blindside.Tutorial
         {
             foreach (var (t, scale) in raised) if (t != null) t.localScale = scale;
             raised.Clear();
+            foreach (var (mf, mesh) in remeshed) if (mf != null) mf.sharedMesh = mesh;
+            remeshed.Clear();
             foreach (var (g, active) in hidden) if (g != null) g.SetActive(active);
             hidden.Clear();
             foreach (var (r, en) in mutedRenderers) if (r != null) r.enabled = en;
@@ -79,37 +95,46 @@ namespace Blindside.Tutorial
             var floorRoot = GameObject.Find("Blindside_MapRoot/Floor");
             if (floorRoot != null) foreach (var r in floorRoot.GetComponentsInChildren<Renderer>()) Mute(r);
             var cam = Camera.main;
+            // the set (the training map, when it has been built) or the old white hall
+            var setPrefab = W == SetW && H == SetH ? Resources.Load<GameObject>(SetResource) : null;
+            Material wallMat = null, hardMat = null, reinforcedMat = null;
+            if (setPrefab != null)
+            {
+                wallMat = Resources.Load<Material>(SetMaterials + "M_Wall_Plywood");
+                hardMat = Resources.Load<Material>(SetMaterials + "M_Wall_Block");
+                reinforcedMat = Resources.Load<Material>(SetMaterials + "M_Wall_Steel");
+            }
+            bool set = setPrefab != null && wallMat != null && hardMat != null && reinforcedMat != null;
             if (cam != null)
             {
                 camFlags = cam.clearFlags; camBg = cam.backgroundColor; camSaved = true;
-                cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = new Color(.06f, .07f, .09f, 1f);
+                cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = set ? SetSky : new Color(.06f, .07f, .09f, 1f);
             }
             // indoor light: a bright, even ambient so the white panels stay white on their shaded sides
-            VisionMeshRenderer.BrightFloor = true;   // the ally's cone in a deeper, stronger blue on the white floor
+            VisionMeshRenderer.BrightFloor = !set;   // the ally's cone in a deeper, stronger blue on the white floor
             ambMode = RenderSettings.ambientMode; ambLight = RenderSettings.ambientLight; ambSaved = true;
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
-            RenderSettings.ambientLight = new Color(.62f, .65f, .7f);
+            RenderSettings.ambientLight = set ? SetAmbient : new Color(.62f, .65f, .7f);
 
-            // ---- materials ----
-            Paint();
-            float hallW = W + 2f * Margin, hallH = H + 2f * Margin;
-            var floorMat = Lit(floorTex, floorEmi, Color.white, Glow * GlowHdr, new Vector2(hallW / 4f, hallH / 4f), .45f);
-            var wallMat = Lit(wallTex, wallEmi, Color.white, Glow * GlowHdr, Vector2.one, .3f);
-            // solid (no bullet gets through): dark charcoal with a faint edge — far from the white, blue-lit ordinary walls
-            var hardMat = Lit(hardTex, wallEmi, new Color(.2f, .22f, .26f), new Color(.5f, .55f, .62f) * .35f, Vector2.one, .2f);
-            var reinforcedMat = Lit(hardTex, wallEmi, new Color(.42f, .44f, .48f), new Color(1f, .62f, .12f) * 2.6f, Vector2.one, .5f);
-            var hallMat = Lit(null, null, new Color(.93f, .94f, .96f), Color.black, Vector2.one, .2f);
-            var darkMat = Lit(null, null, new Color(.11f, .12f, .14f), Color.black, Vector2.one, .1f);
-            var stripMat = Lit(null, null, Color.black, Glow * 4f, Vector2.one, 0f);
-            var lightMat = Lit(null, null, Color.black, new Color(1f, .98f, .94f) * 2.6f, Vector2.one, 0f);
+            if (set)
+            {
+                var inst = Instantiate(setPrefab, root);
+                inst.name = setPrefab.name;
+                inst.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+                doorL = inst.transform.Find("DoorPanelL"); doorR = inst.transform.Find("DoorPanelR");
+                ceiling = inst.transform.Find("HallCeiling");
+            }
+            else
+            {
+                Paint();
+                wallMat = Lit(wallTex, wallEmi, Color.white, Glow * GlowHdr, Vector2.one, .3f);
+                // solid (no bullet gets through): dark charcoal with a faint edge — far from the white, blue-lit ordinary walls
+                hardMat = Lit(hardTex, wallEmi, new Color(.2f, .22f, .26f), new Color(.5f, .55f, .62f) * .35f, Vector2.one, .2f);
+                reinforcedMat = Lit(hardTex, wallEmi, new Color(.42f, .44f, .48f), new Color(1f, .62f, .12f) * 2.6f, Vector2.one, .5f);
+                BuildLegacyHall(W, H, wallMat);
+            }
 
-            // ---- the hall: floor over the map and its margin, a dark ground beyond ----
-            float x0 = -Margin - .5f, x1 = W - .5f + Margin, y0 = -Margin - .5f, y1 = H - .5f + Margin;
-            var centre = GridSpace.GridToWorld((x0 + x1) * .5f, (y0 + y1) * .5f, 0f);
-            Box("HallFloor", centre + new Vector3(0f, -.06f, 0f), new Vector3(hallW, .1f, hallH), floorMat, false);
-            Box("OuterGround", centre + new Vector3(0f, -.2f, 0f), new Vector3(hallW + 160f, .1f, hallH + 160f), darkMat, false);
-
-            // ---- the map's walls: white panels, raised ----
+            // ---- the map's walls: raised, in the hall's materials (the set: on the atlas block) ----
             var walls = GameObject.Find("Blindside_MapRoot/Walls");
             if (walls != null)
                 foreach (Transform c in walls.transform)
@@ -119,6 +144,8 @@ namespace Blindside.Tutorial
                     if (!wood && !hard) continue;
                     raised.Add((c, c.localScale));
                     var s = c.localScale; s.y = (hard ? HardHeight : WallHeight) * 2f; c.localScale = s;   // (the block is centred on the floor)
+                    var mf = set ? c.GetComponent<MeshFilter>() : null;
+                    if (mf != null) { remeshed.Add((mf, mf.sharedMesh)); mf.sharedMesh = AtlasCube(); }
                 }
             for (int y = 0; y < H; y++)
                 for (int x = 0; x < W; x++)
@@ -132,6 +159,53 @@ namespace Blindside.Tutorial
                         MapWallSync.SetMainMaterial(new Vector2Int(x, y), p.HasValue && p.Value.reinforced ? reinforcedMat : wallMat);
                     }
                 }
+
+            SetDoorOpen(0f);
+            SetCeiling(false);
+        }
+
+        /// <summary>The wall block of the set's shoot house: a unit cube (as the scene's blocks, centred on the floor) whose side faces
+        /// carry the atlas's lower three quarters over the half above the floor, and whose top carries the upper quarter.</summary>
+        public static Mesh AtlasCube()
+        {
+            if (atlasCube != null) return atlasCube;
+            var vs = new List<Vector3>(); var ns = new List<Vector3>(); var uvs = new List<Vector2>(); var tris = new List<int>();
+            foreach (var n in new[] { Vector3.right, Vector3.left, Vector3.forward, Vector3.back, Vector3.up, Vector3.down })
+            {
+                var up = n.y != 0f ? Vector3.forward : Vector3.up;
+                var right = Vector3.Cross(up, n);
+                int i0 = vs.Count;
+                foreach (var (a, b) in new[] { (-1f, -1f), (1f, -1f), (1f, 1f), (-1f, 1f) })
+                {
+                    var p = (n + right * a + up * b) * .5f;
+                    vs.Add(p); ns.Add(n);
+                    float u = Vector3.Dot(p, right) + .5f;
+                    uvs.Add(n.y > 0f ? new Vector2(u, .756f + (Vector3.Dot(p, up) + .5f) * .238f) : n.y < 0f ? new Vector2(u, 0f) : new Vector2(u, p.y * 1.49f));
+                }
+                tris.AddRange(new[] { i0, i0 + 1, i0 + 2, i0, i0 + 2, i0 + 3 });
+            }
+            atlasCube = new Mesh { name = "TutorialWallBlock", hideFlags = HideFlags.HideAndDontSave };
+            atlasCube.SetVertices(vs); atlasCube.SetNormals(ns); atlasCube.SetUVs(0, uvs); atlasCube.SetTriangles(tris, 0);
+            atlasCube.RecalculateTangents(); atlasCube.RecalculateBounds();
+            return atlasCube;
+        }
+
+        // The old hall: white panels, blue light strips, a dark corridor (the look before the set; any map the set isn't built for).
+        void BuildLegacyHall(int W, int H, Material wallMat)
+        {
+            // ---- materials ----
+            float hallW = W + 2f * Margin, hallH = H + 2f * Margin;
+            var floorMat = Lit(floorTex, floorEmi, Color.white, Glow * GlowHdr, new Vector2(hallW / 4f, hallH / 4f), .45f);
+            var hallMat = Lit(null, null, new Color(.93f, .94f, .96f), Color.black, Vector2.one, .2f);
+            var darkMat = Lit(null, null, new Color(.11f, .12f, .14f), Color.black, Vector2.one, .1f);
+            var stripMat = Lit(null, null, Color.black, Glow * 4f, Vector2.one, 0f);
+            var lightMat = Lit(null, null, Color.black, new Color(1f, .98f, .94f) * 2.6f, Vector2.one, 0f);
+
+            // ---- the hall: floor over the map and its margin, a dark ground beyond ----
+            float x0 = -Margin - .5f, x1 = W - .5f + Margin, y0 = -Margin - .5f, y1 = H - .5f + Margin;
+            var centre = GridSpace.GridToWorld((x0 + x1) * .5f, (y0 + y1) * .5f, 0f);
+            Box("HallFloor", centre + new Vector3(0f, -.06f, 0f), new Vector3(hallW, .1f, hallH), floorMat, false);
+            Box("OuterGround", centre + new Vector3(0f, -.2f, 0f), new Vector3(hallW + 160f, .1f, hallH + 160f), darkMat, false);
 
             // ---- the hall's walls (no shadows: they'd darken the whole floor) ----
             float wx = x0 - .2f, ex = x1 + .2f, ny = y0 - .2f, sy = y1 + .2f;
@@ -182,8 +256,8 @@ namespace Blindside.Tutorial
         {
             float half = DoorWidth * .25f, slide = DoorWidth * .5f * Mathf.Clamp01(k);
             float x = WestWallX - .38f;
-            doorL.position = GridSpace.GridToWorld(x, DoorRow - half - slide, DoorHeight * .5f);
-            doorR.position = GridSpace.GridToWorld(x, DoorRow + half + slide, DoorHeight * .5f);
+            if (doorL != null) doorL.position = GridSpace.GridToWorld(x, DoorRow - half - slide, DoorHeight * .5f);
+            if (doorR != null) doorR.position = GridSpace.GridToWorld(x, DoorRow + half + slide, DoorHeight * .5f);
         }
 
         public void SetCeiling(bool on) { if (ceiling != null) ceiling.gameObject.SetActive(on); }

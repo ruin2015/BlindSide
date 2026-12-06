@@ -21,7 +21,10 @@ namespace Blindside.Integration
     public class DeployHologram : MonoBehaviour, ITimedEffect
     {
         public const int SortingOrder = -20;
-        public const float FadeTime = .18f, BuildTime = .45f, WallTop = 3.5f, ContactRadius = 1.6f, ContactOffsetMin = .5f, ContactOffsetMax = 1.3f;
+        // (WallTop: the plan's walls stand low — a floor plan to read, not a block of light hiding the contacts; the legacy build is
+        // UI/Legacy/DeployHologram.cs.txt)
+        public const float FadeTime = .18f, BuildTime = .45f, WallTop = 1.5f, ContactRadius = 1.15f, ContactOffsetMin = .5f, ContactOffsetMax = 1.3f;
+        public const float RingWidth = .16f, CoreRadius = .34f, BeamTop = 2.6f;
         public const float ChipY = 58f, ChipW = 250f, ChipH = 30f, HeaderY = 96f;
         static readonly Color Foe = new Color32(0xe5, 0x36, 0x4d, 0xff), Amber = new Color(1f, .78f, .3f, 1f);
         static readonly int RevealId = Shader.PropertyToID("_Reveal"), RevealBaseId = Shader.PropertyToID("_RevealBase"),
@@ -39,7 +42,7 @@ namespace Blindside.Integration
         RenderTexture rt;
         int layer = -1;
         Material mapMat, floorMat, gridMat, lineMat, foeMat, hostMat;
-        sealed class Contact { public Transform ring, diamond; public LineRenderer ringLr, beamLr; public Vector3 pos; public float phase; }
+        sealed class Contact { public Transform ring, core, diamond; public LineRenderer ringLr, coreLr, beamLr; public Vector3 pos; public float phase; }
         readonly List<Contact> contacts = new List<Contact>(12);
         readonly List<Contact> hostMarks = new List<Contact>(4);
         // the walls by kind, over the plan (WallKinds order): each its own tinted copy of the plan's material
@@ -51,7 +54,7 @@ namespace Blindside.Integration
         public static readonly Blindside.Map.MapTerrain[] WallKinds = { Blindside.Map.MapTerrain.Breakable, Blindside.Map.MapTerrain.Reinforced, Blindside.Map.MapTerrain.Solid };
         public static readonly string[] WallKindNames = { "ソフト壁", "強化壁", "通常壁" };
         public static readonly Color[] WallKindColors = { new Color(.36f, 1f, .64f, 1f), new Color(1f, .72f, .18f, 1f), new Color(.86f, .9f, .96f, 1f) };
-        public const float KindFill = .55f, KindFillDim = .06f, KindFillFocus = .95f;
+        public const float KindFill = .3f, KindFillDim = .04f, KindFillFocus = .7f;
         /// <summary>Shown as if Tab were held (the first operation's lesson keeps it up while CRUSHER talks).</summary>
         public static bool Pinned;
         /// <summary>The deployment's hologram owns Tab right now (the log history leaves it alone).</summary>
@@ -177,9 +180,13 @@ namespace Blindside.Integration
             // the ring holds its size (no growing pulse): it only comes in with the build-up
             float s = Mathf.Max(.01f, ContactRadius * k);
             c.ring.localScale = new Vector3(s, 1f, s);
-            c.ringLr.startColor = c.ringLr.endColor = new Color(1f, 1f, 1f, .9f * k);
-            c.beamLr.startColor = c.beamLr.endColor = new Color(1f, 1f, 1f, .7f * k);
-            c.diamond.position = c.pos + Vector3.up * (2.6f + Mathf.Sin(now * 2.2f + c.phase * 6f) * .15f);
+            c.ringLr.startColor = c.ringLr.endColor = new Color(1f, 1f, 1f, k);
+            // the core: a small solid ring at the contact's centre, breathing (the spot to read at a glance)
+            float b = .65f + .35f * Mathf.Sin(now * 4f + c.phase * 6f);
+            c.core.localScale = new Vector3(CoreRadius * k, 1f, CoreRadius * k);
+            c.coreLr.startColor = c.coreLr.endColor = new Color(1f, 1f, 1f, b * k);
+            c.beamLr.startColor = c.beamLr.endColor = new Color(1f, 1f, 1f, .85f * k);
+            c.diamond.position = c.pos + Vector3.up * (BeamTop + .4f + Mathf.Sin(now * 2.2f + c.phase * 6f) * .15f);
             c.diamond.rotation = Quaternion.Euler(0f, now * 90f + c.phase * 360f, 0f);
         }
 
@@ -203,6 +210,9 @@ namespace Blindside.Integration
             if (hostMat != null) hostMat.SetFloat(AlphaId, 1f);
 
             root = new GameObject("DeployHologram");
+            // the walls by kind first: when they are drawn, the scene's own wall blocks are not cloned as well (the two stacked in the
+            // additive shader burnt the plan to white)
+            bool kinds = BuildWallKinds();
             var mapRoot = GameObject.Find("Blindside_MapRoot");
             var bounds = new Bounds(Vector3.zero, Vector3.one); bool any = false;
             if (mapRoot != null)
@@ -210,9 +220,10 @@ namespace Blindside.Integration
                 {
                     var mf = r.GetComponent<MeshFilter>();
                     if (mf == null || mf.sharedMesh == null || !r.enabled) continue;
+                    if (!any) { bounds = r.bounds; any = true; } else bounds.Encapsulate(r.bounds);
+                    if (kinds && IsWallBlock(r.transform)) continue;
                     bool floor = r.transform.parent != null && r.transform.parent.name == "Floor";
                     Clone(mf, floor ? floorMat : mapMat);
-                    if (!any) { bounds = r.bounds; any = true; } else bounds.Encapsulate(r.bounds);
                 }
             if (gridMat != null)
             {
@@ -225,8 +236,6 @@ namespace Blindside.Integration
                 ground.GetComponent<MeshRenderer>().sharedMaterial = gridMat;
                 gridMat.SetVector(CenterId, new Vector4(bounds.center.x, bounds.center.z, 0f, 0f));
             }
-
-            BuildWallKinds();
 
             // the enemy: one contact per fighter, a cell or so off where it stands (its own fixed offset: the estimate holds still)
             contacts.Clear();
@@ -264,12 +273,25 @@ namespace Blindside.Integration
             KeepTextureSized();
         }
 
-        /// <summary>One mesh per kind of wall: a box a little larger than each of its cells (every face UV'd 0..1, so the hologram shader
-        /// draws it as a wireframe), in its own tinted copy of the plan's material.</summary>
-        void BuildWallKinds()
+        /// <summary>A wall block of the scene (or a renderer on one): the kinds' meshes stand in for them.</summary>
+        static bool IsWallBlock(Transform t)
+        {
+            for (; t != null; t = t.parent)
+            {
+                if (t.parent == null || t.parent.name != "Walls") continue;
+                return t.name.StartsWith("Wall_Wood_", System.StringComparison.Ordinal) || t.name.StartsWith("Hard_Block_", System.StringComparison.Ordinal);
+            }
+            return false;
+        }
+
+        /// <summary>One mesh per kind of wall: each run of a kind as one solid — a top per cell and only the outer sides (none between
+        /// two cells of the same kind, which the additive shader would stack into white), every face UV'd 0..1 so the hologram shader
+        /// draws its edges — in its own tinted copy of the plan's material. False when the map has no walls to draw.</summary>
+        bool BuildWallKinds()
         {
             var data = Blindside.Map.MapLibrary.Current;
-            if (data == null || data.terrain == null) return;
+            if (data == null || data.terrain == null) return false;
+            bool built = false;
             for (int k = 0; k < WallKinds.Length; k++)
             {
                 var verts = new List<Vector3>(); var uvs = new List<Vector2>(); var normals = new List<Vector3>(); var tris = new List<int>();
@@ -278,9 +300,16 @@ namespace Blindside.Integration
                     {
                         int i = y * data.width + x;
                         if (i >= data.terrain.Length || data.terrain[i] != WallKinds[k]) continue;
-                        AddBox(GridSpace.GridToWorld(x, y, 0f), .54f, WallTop + .06f, verts, uvs, normals, tris);
+                        int sides = 0;   // bit per side (−x, +x, −y, +y) with no wall of this kind beyond it
+                        if (!Same(data, x - 1, y, WallKinds[k])) sides |= 1;
+                        if (!Same(data, x + 1, y, WallKinds[k])) sides |= 2;
+                        if (!Same(data, x, y - 1, WallKinds[k])) sides |= 4;
+                        if (!Same(data, x, y + 1, WallKinds[k])) sides |= 8;
+                        AddBox(GridSpace.GridToWorld(x, y, 0f), GridSpace.GridToWorld(x + 1, y, 0f) - GridSpace.GridToWorld(x, y, 0f),
+                            GridSpace.GridToWorld(x, y + 1, 0f) - GridSpace.GridToWorld(x, y, 0f), WallTop, sides, verts, uvs, normals, tris);
                     }
                 if (verts.Count == 0) continue;
+                built = true;
                 var mesh = new Mesh { name = "HoloWalls_" + WallKinds[k] };
                 if (verts.Count > 65000) mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
                 mesh.SetVertices(verts); mesh.SetUVs(0, uvs); mesh.SetNormals(normals); mesh.SetTriangles(tris, 0);
@@ -299,17 +328,27 @@ namespace Blindside.Integration
                 mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 mr.receiveShadows = false;
             }
+            return built;
         }
 
-        static void AddBox(Vector3 c, float half, float h, List<Vector3> v, List<Vector2> uv, List<Vector3> n, List<int> t)
+        static bool Same(Blindside.Map.MapData d, int x, int y, Blindside.Map.MapTerrain kind)
         {
-            var p = new Vector3[8];
-            for (int i = 0; i < 8; i++) p[i] = c + new Vector3((i & 1) == 0 ? -half : half, (i & 2) == 0 ? 0f : h, (i & 4) == 0 ? -half : half);
-            Face(p[2], p[3], p[7], p[6], Vector3.up, v, uv, n, t);         // top
-            Face(p[0], p[1], p[3], p[2], Vector3.back, v, uv, n, t);       // -z
-            Face(p[5], p[4], p[6], p[7], Vector3.forward, v, uv, n, t);    // +z
-            Face(p[4], p[0], p[2], p[6], Vector3.left, v, uv, n, t);       // -x
-            Face(p[1], p[5], p[7], p[3], Vector3.right, v, uv, n, t);      // +x
+            if (x < 0 || y < 0 || x >= d.width || y >= d.height) return false;
+            int i = y * d.width + x;
+            return i < d.terrain.Length && d.terrain[i] == kind;
+        }
+
+        /// <summary>A cell's box: `ax` / `ay` are the world steps of one cell along grid x / y; `sides` picks the walls drawn
+        /// (1: −x, 2: +x, 4: −y, 8: +y), the top always.</summary>
+        static void AddBox(Vector3 c, Vector3 ax, Vector3 ay, float h, int sides, List<Vector3> v, List<Vector2> uv, List<Vector3> n, List<int> t)
+        {
+            Vector3 hx = ax * .5f, hy = ay * .5f, up = Vector3.up * h;
+            Vector3 a = c - hx - hy, b = c + hx - hy, cc = c + hx + hy, d = c - hx + hy;   // the floor corners
+            Face(a + up, b + up, cc + up, d + up, Vector3.up, v, uv, n, t);                     // top
+            if ((sides & 1) != 0) Face(d, a, a + up, d + up, -ax.normalized, v, uv, n, t);
+            if ((sides & 2) != 0) Face(b, cc, cc + up, b + up, ax.normalized, v, uv, n, t);
+            if ((sides & 4) != 0) Face(a, b, b + up, a + up, -ay.normalized, v, uv, n, t);
+            if ((sides & 8) != 0) Face(cc, d, d + up, cc + up, ay.normalized, v, uv, n, t);
         }
 
         static void Face(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 nrm, List<Vector3> v, List<Vector2> uv, List<Vector3> n, List<int> t)
@@ -373,11 +412,15 @@ namespace Blindside.Integration
         Contact Marker(Vector3 p, Material mat, float phase)
         {
             var c = new Contact { pos = p, phase = phase };
-            c.ring = Line("Ring", Circle, .07f, mat, true);
-            c.ring.position = p + Vector3.up * .05f;
+            // a thick ring round the estimate (over the low walls, so none hides it), a breathing core at its centre, the beam up past them
+            c.ring = Line("Ring", Circle, RingWidth, mat, true);
+            c.ring.position = p + Vector3.up * (WallTop + .05f);
             c.ringLr = c.ring.GetComponent<LineRenderer>();
-            c.beamLr = Line("Beam", new[] { p, p + Vector3.up * 2.2f }, .05f, mat, false).GetComponent<LineRenderer>();
-            c.diamond = Line("Diamond", new[] { new Vector3(0f, .5f, 0f), new Vector3(.32f, 0f, 0f), new Vector3(0f, -.5f, 0f), new Vector3(-.32f, 0f, 0f) }, .06f, mat, true);
+            c.core = Line("Core", Circle, .14f, mat, true);
+            c.core.position = p + Vector3.up * (WallTop + .06f);
+            c.coreLr = c.core.GetComponent<LineRenderer>();
+            c.beamLr = Line("Beam", new[] { p, p + Vector3.up * BeamTop }, .09f, mat, false).GetComponent<LineRenderer>();
+            c.diamond = Line("Diamond", new[] { new Vector3(0f, .5f, 0f), new Vector3(.32f, 0f, 0f), new Vector3(0f, -.5f, 0f), new Vector3(-.32f, 0f, 0f) }, .09f, mat, true);
             return c;
         }
 

@@ -233,6 +233,8 @@ namespace Blindside.Integration
         /// <summary>The running match's win rule (MapData.winRule, as it applies) and its civilian hostage count (the HUD's objective).</summary>
         public static int WinRule { get; private set; }
         public static int HostageCount { get; private set; }
+        /// <summary>The player's deployment drops at most this many of the squad aboard (0: everyone aboard goes) — MapData.deployLimit.</summary>
+        public static int DeployLimit { get; private set; }
         /// <summary>The running match is the rescue operation.</summary>
         public static bool RescueMatch { get; private set; }
         /// <summary>The running match is the first main quest (the built-in house), or has no save session to say otherwise: the drop
@@ -431,6 +433,7 @@ namespace Blindside.Integration
             gadgetViews?.Unbind();
             droneViews?.Unbind();
             reinforcedViews?.Unbind();
+            Blindside.Rendering.HouseStreetStage.Clear();   // the street set and the timber floor / wall blocks gone
             MapWallSync.Bind(null);      // every wall block back on, dimming off
             BreachTileViews.Bind(null);  // rubble / holes gone
             HudLog.PlayerTeam = playerTeam;
@@ -480,9 +483,11 @@ namespace Blindside.Integration
 
             var mapData = MapLibrary.Current;
             Blindside.Rendering.MissionAtmosphere.Apply(tutorialMode ? null : mapData);   // (the operation's night / rain)
+            Blindside.Rendering.HouseStreetStage.Clear();   // (the last match's street set, before the walls are bound again)
             // the rescue operation (MapData.rescueIntro): the player's attack only — GHOST and SILENCE held instead of the civilian
             bool rescueMatch = mapData.rescueIntro && playerTeam == OperatorTeam.Attack && !tutorialMode;
             RescueMatch = rescueMatch;
+            DeployLimit = 0;   // (set below for an operation with a squad size)
             var startSave = Blindside.Save.SaveSystem.Current;
             FirstMainQuest = !tutorialMode && !PlaySession.IsTest && (startSave == null || Blindside.Progress.Campaign.MainIndex(startSave.lastMap) == 0);
             FreeDrone = true;   // (the basic drone is every operator's again; a shop drone only makes it better)
@@ -527,8 +532,18 @@ namespace Blindside.Integration
                 units.Add(flare); units.Add(crusher);
             }
             else
-            for (int i = 0; i < (rescueMatch ? Mathf.Min(RescueSquadSize, atkSpawn.Length) : Mathf.Min(fielded.Length, atkSpawn.Length)); i++)
-                units.Add(MakeUnit($"atk{i + 1}", OperatorTeam.Attack, atkSpawn[i].x, atkSpawn[i].y, weaponAr));
+            {
+                // an operation with a squad size: the whole squad aboard (more than the map has drop points: they share them), the
+                // deployment dropping at most DeployLimit of them
+                DeployLimit = !rescueMatch && playerTeam == OperatorTeam.Attack && mapData.deployLimit > 0 ? mapData.deployLimit : 0;
+                int count = rescueMatch ? Mathf.Min(RescueSquadSize, atkSpawn.Length)
+                          : DeployLimit > 0 ? fielded.Length : Mathf.Min(fielded.Length, atkSpawn.Length);
+                for (int i = 0; i < count; i++)
+                {
+                    var sp = atkSpawn[i % atkSpawn.Length];
+                    units.Add(MakeUnit($"atk{i + 1}", OperatorTeam.Attack, sp.x, sp.y, weaponAr));
+                }
+            }
             // the rescue operation: the captives, held where the map says (the civilian hostage's place is theirs)
             var captives = new List<SimUnit>();
             if (rescueMatch)
@@ -722,6 +737,8 @@ namespace Blindside.Integration
             if (reinforcedViews == null) reinforcedViews = GetComponent<ReinforcedWallViews>();
             if (reinforcedViews == null) reinforcedViews = gameObject.AddComponent<ReinforcedWallViews>();
             reinforcedViews.Bind(map, vision, units, playerTeam);
+            // the first operation: a timber house on its street (walls and floor in timber, the street set around the map)
+            Blindside.Rendering.HouseStreetStage.Apply(tutorialMode ? null : mapData, map);
 
             // G.marks + the revealT timers.
             var marks = new MarkBoard(() => turns.PhaseCount);
@@ -740,6 +757,8 @@ namespace Blindside.Integration
                 if (g != null && g.silenced) return;
                 marks.Add(MarkBoard.Other(a.Team), a.X, a.Y, MarkKind.Shot);
             };
+            // what the defence hears and sees (a shot, a wall broken, an attacker spotted by a camera / sensor): its AI moves on it
+            marks.Added += (team, x, y, kind) => { if (team == OperatorTeam.Defense) ai.NoteNoise(x, y, kind == MarkKind.Spotted); };
             // resolveEncounter(): e.revealT=T+3000; u.revealT=T+3000 — EnemyAI's contact moment.
             ai.OnEncounter += (mover, enemy, mutual) =>
             {
@@ -981,7 +1000,11 @@ namespace Blindside.Integration
             if (markViews != null) battleDirector.AddDimTarget(markViews.LabelCanvas);
             if (uiBridge != null && uiBridge.endTurnPulse != null) battleDirector.AddDimTarget(uiBridge.endTurnPulse.gameObject);
             var sel = selection;
-            battleDirector.CinematicChanged = on => { if (sel != null) sel.SetCinematic(on); };
+            battleDirector.CinematicChanged = on =>
+            {
+                if (sel != null) sel.SetCinematic(on);
+                Music.SetIntense(on);   // (the theme turns into its engagement version for the fight: Music/<track>_Battle)
+            };
         }
 
         // (the registry first — Resources/BlindsideAssetRegistry, what a player build has; the project path only in the editor before it exists)
@@ -1058,6 +1081,8 @@ namespace Blindside.Integration
             if (view is UnitView gv) gv.SetWeapon(u.Weapon);   // the gun in the model's hand
             // Ally = the player's side (source: `team===G.side`); AI-vs-AI keeps attack as "ally".
             view.SetIdentity(u.Team == (playerTeam ?? OperatorTeam.Attack), false);
+            // the holographic floor marker in place of the flat team plate (a hostile's flagged, an ally's faint)
+            if (view is UnitView mv) HoloUnitMarker.Attach(mv, u.Team != (playerTeam ?? OperatorTeam.Attack), () => u.Alive);
             SyncView(view, u.RX, u.RY, u.Facing, u.Alive, u.HP, u.MaxHP);
             if (!u.Placed) view.SetVisible(false);   // not aboard-and-drawn: hidden from the very first frame
             u.View = view;

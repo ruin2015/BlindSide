@@ -345,11 +345,35 @@ namespace Blindside.Rendering
 
             WeighBase(Mathf.DeltaAngle(bodyYaw, moveYaw));
             ApplyWeights();
+            DetectFootfall(moving);
             for (int i = 0; i < baseClips.Length; i++) Loop(baseClips[i]);
             Loop(aimClip); Loop(moveUpperClip); Loop(aimBase);
             if (fullAction.IsValid() && fullHold && fullAction.GetTime() >= fullAction.GetAnimationClip().length) fullAction.SetSpeed(0);
 
             if (dead && !deathReported && deathAt > 0f && now >= deathAt) { deathReported = true; DeathFinished?.Invoke(); }
+        }
+
+        // ---- footfalls: the walk clip leading the blend crosses its start or its half way (a foot down) — the footsteps go with the legs ----
+        /// <summary>A foot came down while walking (BattleSounds plays the step: the sound keeps the legs' pace).</summary>
+        public event System.Action Footfall;
+        float stepPhase = -1f;
+        int stepClip = -1;
+
+        void DetectFootfall(bool moving)
+        {
+            if (!moving || moveW < .5f || Footfall == null) { stepPhase = -1f; stepClip = -1; return; }
+            int lead = -1; float lw = 0f;
+            for (int i = 1; i < baseClips.Length; i++) if (baseClips[i].IsValid() && baseW[i] > lw) { lw = baseW[i]; lead = i; }
+            if (lead < 0) { stepPhase = -1f; return; }
+            var clip = baseClips[lead].GetAnimationClip();
+            if (clip == null || clip.length <= 0f) return;
+            float ph = Mathf.Repeat((float)baseClips[lead].GetTime() / clip.length, 1f);
+            if (stepPhase >= 0f && lead == stepClip)
+            {
+                bool down = (stepPhase < .5f && ph >= .5f) || ph < stepPhase;
+                if (down) Footfall();
+            }
+            stepPhase = ph; stepClip = lead;
         }
 
         readonly float[] baseW = new float[9];

@@ -57,6 +57,10 @@ namespace Blindside.UI
         public const float LogoAt = .75f;
         float noiseStart = Never;
         bool logoWaiting;
+        /// <summary>Frames the first show waits before its clock runs (the loading frames), and the longest step a frame may take.</summary>
+        public const int SettleFrames = 4;
+        public const float MaxStep = 1f / 20f;
+        int settleFrames;
         readonly RectTransform[] rows = new RectTransform[3];
         readonly Vector2[] homes = new Vector2[3];
         readonly CanvasGroup[] rowGroups = new CanvasGroup[3];
@@ -92,7 +96,17 @@ namespace Blindside.UI
 
         void Update()
         {
-            clock += Time.unscaledDeltaTime;
+            // the scene's first frames take seconds (loading): the entrance holds still through them, then runs on frame steps of at
+            // most MaxStep — so its opening noise is seen, not skipped over in one long frame
+            if (settleFrames > 0)
+            {
+                settleFrames--;
+                if (settleFrames == 0 && noiseStart > Never && Application.isPlaying) SoundBank.Play(Snd.UiGlitch, .8f);   // (the static's crackle)
+                Evaluate(clock);
+                HandleEscape();
+                return;
+            }
+            clock += Mathf.Min(Time.unscaledDeltaTime, MaxStep);
             if (logoWaiting && clock >= LogoAt)
             {
                 logoWaiting = false;
@@ -258,7 +272,7 @@ namespace Blindside.UI
                 logo.gameObject.SetActive(!heavy);
                 if (!heavy) logo.PlayEnter(false);
             }
-            if (heavy && Application.isPlaying) SoundBank.Play(Snd.UiGlitch, .8f);   // (the static's crackle)
+            settleFrames = heavy ? SettleFrames : 0;   // (its sound with the first steady frame: Update)
             Evaluate(0f);
         }
 
@@ -310,7 +324,8 @@ namespace Blindside.UI
         /// <summary>Builds the menu once; the entries follow `save`.</summary>
         public void Build(SaveData save)
         {
-            if (content != null) return;
+            // (a menu saved in the scene before the noise existed: it gets its noise now)
+            if (content != null) { EnsureNoise(); return; }
             var theme = UITheme.Current;
             var root = (RectTransform)transform;
 
@@ -350,15 +365,29 @@ namespace Blindside.UI
             logo.size = LogoSize;
             logo.Build();
 
-            // the first show's noise: over the whole menu (its entries too), under the dialog
-            noise = KitTitleNoise.Build(root);
-            noise.gameObject.AddComponent<LintIgnoreOverlap>().reason = "the title's opening noise covers the whole screen for 1.5s on purpose";
+            EnsureNoise();
 
             dialog = DialogView.Build(root, OnDialogYes, CloseDialog);
 
             RebuildEntries(save);
             enterStart = Never;
             Evaluate(0f);
+        }
+
+        /// <summary>The first show's noise (KitTitleNoise): over the whole menu (its entries too), under the dialog.</summary>
+        void EnsureNoise()
+        {
+            if (noise == null)
+            {
+                var found = transform.Find("DecoTitleNoise");
+                noise = found != null ? found.GetComponent<KitTitleNoise>() : null;
+            }
+            if (noise == null)
+            {
+                noise = KitTitleNoise.Build((RectTransform)transform);
+                noise.gameObject.AddComponent<LintIgnoreOverlap>().reason = "the title's opening noise covers the whole screen for 1.5s on purpose";
+            }
+            if (content != null) noise.transform.SetSiblingIndex(content.GetSiblingIndex() + 1);   // (right over the menu: the dialog stays on top)
         }
 
         /// <summary>The entries for `save` (読み込み only when there is one), the column re-centred for their count.</summary>

@@ -379,8 +379,17 @@ namespace Blindside.Integration
             missionBar.SetGoals(goalTexts, goalStates);
         }
 
+        void ClearCondition(out string a, out string b) => ClearConditionOf(side, out a, out b);
+
+        /// <summary>The objective in one line (the deployment's banner shows it under DEPLOYMENT).</summary>
+        public static string ObjectiveLine(OperatorTeam side)
+        {
+            ClearConditionOf(side, out var a, out var b);
+            return string.IsNullOrEmpty(b) ? a : a + " · " + b;
+        }
+
         /// <summary>The side's clear condition in one or two lines (the old objective's ① / ② without the numbering).</summary>
-        void ClearCondition(out string a, out string b)
+        static void ClearConditionOf(OperatorTeam side, out string a, out string b)
         {
             b = null;
             int hostages = MatchBootstrap.HostageCount;

@@ -150,7 +150,7 @@ namespace Blindside.Cinematic
             // the intro's rappellers play their own touchdowns on the roof
             if (IntroCameraRig.OwnsLandingFx) return;
             // on the ground under the drop point (the figure waits up on the rope)
-            if (unitDropPoint) CombatFx.Ring(new Vector3(unitDropPoint.position.x, .05f, unitDropPoint.position.z), new Color32(0xd6, 0xc9, 0xa8, 0xff), 0.5f, 0.9f);
+            if (unitDropPoint) Blindside.Rendering.FxBlast.Landing(new Vector3(unitDropPoint.position.x, .03f, unitDropPoint.position.z));   // (the landing's dust: particles)
         }
     }
 }

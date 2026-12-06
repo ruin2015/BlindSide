@@ -39,6 +39,23 @@ namespace Blindside.Flow
             return Normalise(keys, e.squadSize);
         }
 
+        /// <summary>Everyone who can go out on `d` (the deployment then drops up to MapData.deployLimit of them): FLARE first, then the squad
+        /// in roster order (the freed operators included) — not the ones the operation holds captive.</summary>
+        public static string[] AllFor(Blindside.Map.MapData d)
+        {
+            var list = new List<string> { Leader };
+            var squad = Blindside.Hub.HubCatalog.Squad;
+            foreach (var op in squad)
+            {
+                if (op == null || list.Contains(op.key)) continue;
+                bool held = false;
+                if (d != null && d.captives != null) foreach (var c in d.captives) if (c != null && c.operatorKey == op.key) held = true;
+                if (!held) list.Add(op.key);
+            }
+            if (list.Count == 1) foreach (var k in Blindside.Integration.MatchBootstrap.AttackerKeys) if (!list.Contains(k)) list.Add(k);
+            return list.ToArray();
+        }
+
         /// <summary>FLARE first, no repeats or unknown names, at most `size` long and filled up from the base squad when short.</summary>
         static string[] Normalise(IList<string> keys, int size)
         {

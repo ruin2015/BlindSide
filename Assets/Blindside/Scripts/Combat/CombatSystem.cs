@@ -159,6 +159,10 @@ namespace Blindside.Combat
         /// </summary>
         public const float SmokePenalty = 30f;
         public const float RangeFalloff = 4f, RangeFloor = 80f, WallPenalty = 25f, WallFloor = 50f;
+        /// <summary>A shotgun's pellets (class SG): ShotgunNear within its range, falling to ShotgunMid at ShotgunFade metres past it,
+        /// and none landing beyond.</summary>
+        public const float ShotgunNear = 95f, ShotgunMid = 35f, ShotgunFade = 2.5f;
+        public static bool IsShotgun(WeaponData w) => w != null && w.ClassKey == "SG";
 
         public static int HitChance(ICombatUnit attacker, ICombatUnit target, ShotPath path, bool preempt)
         {
@@ -167,6 +171,21 @@ namespace Blindside.Combat
             WeaponData w = attacker.Weapon;
             float d = Distance(attacker, target);
             float c = 100f;
+            if (IsShotgun(w))
+            {
+                // a shotgun's pellets: sure up close, thinning out fast past its range, none reach farther than ShotgunFade past it
+                if (d > w.range + ShotgunFade) return 0;
+                c = d <= w.range ? ShotgunNear : Mathf.Lerp(ShotgunNear, ShotgunMid, (d - w.range) / ShotgunFade);
+                if (path.Walls > 0) c = Mathf.Max(c - path.Walls * WallPenalty, 0f);
+                if (path.Smoked) c -= SmokePenalty;
+                if (attacker is ICombatModifiers sm)
+                {
+                    if (sm.AccuracyBonus != 0f) c += sm.AccuracyBonus;
+                    if (sm.Gear != null) c += sm.Gear.AccuracyAt(d);
+                }
+                if (target is ICombatModifiers st && st.Evasion != 0f) c -= st.Evasion;
+                return JsRound(c, 0, 100);
+            }
             if (d > w.range) c -= (d - w.range) * RangeFalloff;
             c = Mathf.Max(c, RangeFloor);
             if (path.Walls > 0) c = Mathf.Max(c - path.Walls * WallPenalty, WallFloor);
@@ -335,7 +354,7 @@ namespace Blindside.Combat
             // attachments: extra rounds, the first round's own hit chance (マズルブレーキ); none without gear
             var gear = CombatModifiers.GearOf(attacker);
             int shots = CombatModifiers.ShotsOf(attacker);
-            int firstChance = gear != null && gear.firstAcc != 0f ? JsRound(chance + gear.firstAcc, 5, 100) : chance;
+            int firstChance = gear != null && gear.firstAcc != 0f && chance > 0 ? JsRound(chance + gear.firstAcc, 5, 100) : chance;   // (0: out of a shotgun's reach)
             // the gun's damage at this distance (its own falloff curve, or none with a ロングバレル; the gear's 攻撃力 %), ×1.4 on a preemptive shot
             int dmg = Mathf.RoundToInt(CombatModifiers.BaseDamage(attacker, Distance(attacker, target)) * (preempt ? 1.4f : 1f));
             // growth: the shooter's 攻撃力 / mastery, the target's 防御力 (only when set: a unit without growth keeps the exact numbers)
@@ -644,7 +663,7 @@ namespace Blindside.Combat
             o.hsChance = HeadshotChance(attacker, target, path, preempt);
             var gear = CombatModifiers.GearOf(attacker);
             o.shots = CombatModifiers.ShotsOf(attacker);
-            int firstChance = gear != null && gear.firstAcc != 0f ? JsRound(o.chance + gear.firstAcc, 5, 100) : o.chance;
+            int firstChance = gear != null && gear.firstAcc != 0f && o.chance > 0 ? JsRound(o.chance + gear.firstAcc, 5, 100) : o.chance;
             int dmg = Mathf.RoundToInt(CombatModifiers.BaseDamage(attacker, Distance(attacker, target)) * (preempt ? 1.4f : 1f));
             if (attacker is ICombatModifiers am && am.DamageScale != 1f) dmg = Mathf.RoundToInt(dmg * am.DamageScale);
             if (CoopRules.IsExposed(target)) { o.hsChance = Mathf.Min(o.hsChance >= 100 ? 100 : 95, o.hsChance * 2); dmg *= 2; }

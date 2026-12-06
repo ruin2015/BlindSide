@@ -36,9 +36,13 @@ namespace Blindside.UI
         /// <summary>The seconds between rounds of `u`'s gun when its sound is a burst (−1: the usual spacing).</summary>
         public static float RoundGap(ICombatUnit u)
         {
+            if (u != null && CombatSystem.IsShotgun(u.Weapon)) return PelletGap;   // a shotgun's pellets: one blast, not a string of shots
             var f = FileOf(u != null ? u.Weapon : null);
             return f != null && bursts.TryGetValue(f, out var o) && o.Length > 1 ? o[1] - o[0] : -1f;
         }
+
+        /// <summary>The seconds between a shotgun's pellets (they leave together: a blast, the stage's tracers fanning out at once).</summary>
+        public const float PelletGap = .012f;
 
         static OperatorTeam? side;
         static readonly Dictionary<ICombatUnit, int> wallsOf = new Dictionary<ICombatUnit, int>(8);   // the shooter's walls this volley
@@ -105,12 +109,29 @@ namespace Blindside.UI
         public static void BindSteps(Blindside.Movement.MovementSystem movement, OperatorTeam? playerTeam)
         {
             if (movement == null) return;
+            stepHooked.Clear();   // (last match's figures are gone)
             movement.OnStep += u =>
             {
                 if (u == null || !u.Alive) return;
                 if (playerTeam.HasValue && u.Team != playerTeam.Value) return;
-                Step();
+                // the steps go with the legs: each foot the walk animation puts down (UnitAnimator.Footfall); a figure without one
+                // steps on the clock as before
+                var anim = u is Blindside.Integration.SimUnit s && s.View is Blindside.Rendering.UnitView v ? v.UnitAnimator : null;
+                if (anim == null) { Step(); return; }
+                if (stepHooked.Add(anim)) anim.Footfall += FootDown;
             };
+        }
+
+        static readonly HashSet<Blindside.Rendering.UnitAnimator> stepHooked = new HashSet<Blindside.Rendering.UnitAnimator>();
+        static float lastFoot = -1f;
+        const float FootGap = .12f;   // (two of the squad walking together: no doubled click)
+
+        static void FootDown()
+        {
+            float now = Time.unscaledTime;
+            if (lastFoot >= 0f && now - lastFoot < FootGap) return;
+            lastFoot = now;
+            SoundBank.Play(Snd.Footstep, StepVol);
         }
 
         /// <summary>One footstep (at most one every StepSeconds): the moves' steps, and the tutorial's scripted walks.</summary>
@@ -131,6 +152,7 @@ namespace Blindside.UI
             string own = FileOf(w);
             // a burst file sounds once a burst: on its first round (the others are in it)
             if (own != null && bursts.TryGetValue(own, out var offs) && round % offs.Length != 0 && SoundBank.Clips(own).Length > 0) return;
+            if (round > 0 && CombatSystem.IsShotgun(w)) return;   // (a shotgun's pellets: one report for the blast)
             if (own != null && SoundBank.Play(silenced ? own + "_suppressed" : own, GunVol)) return;
             if (silenced && SoundBank.Play(Snd.GunSuppressed, GunVol)) return;
             if (SoundBank.Play(ClassOf(w), GunVol)) return;

@@ -73,29 +73,47 @@ namespace Blindside.UI
             s.group = box.gameObject.AddComponent<CanvasGroup>();
             s.group.blocksRaycasts = false; s.group.interactable = false;
 
+            // holographic glass (HoloSkin; the flat version is UI/Legacy/EscHoldSkip.cs.txt): scan lines inside, a cyan bar down the
+            // left, a cyan key cap with corner brackets, the hold bar along the bottom edge
+            var glass = HudKit.NewRect("DecoGlass", box);
+            HudKit.Stretch(glass);
+            HudKit.AddImage(glass, HoloSkin.Glass);
+            glass.gameObject.AddComponent<SlantedGraphic>().Set(SlantedGraphic.Size.Custom, SlantedGraphic.Direction.Right, Slant);
+            glass.gameObject.AddComponent<Mask>().showMaskGraphic = true;
+            s.scan = HoloSkin.Scan(glass);
+            HoloSkin.PoseScan(s.scan, 0f);
+            var bar = HudKit.NewRect("DecoBar", box);
+            UILayout.Place(bar, 0f, 0f, 3f, H);
+            HudKit.AddImage(bar, HoloSkin.Cyan);
+
             var cap = HudKit.NewRect("Cap", box);
-            UILayout.Place(cap, 0f, 4f, 44f, 24f);
-            HudKit.AddImage(cap, new Color(1f, 1f, 1f, .9f));
-            var ct = HudKit.AddText(cap, "ESC", 12f, theme.ink, true, TextAlignmentOptions.Center, "Key", UITheme.TextRole.Body);
+            UILayout.Place(cap, 12f, 7f, 44f, 22f);
+            HudKit.AddImage(cap, HoloSkin.Alpha(HoloSkin.Cyan, .18f));
+            CornerBrackets.Create(cap, "DecoBrackets", HoloSkin.Cyan, 7f, 2f, 0f, HoloSkin.Glass);
+            var ct = HudKit.AddText(cap, "ESC", 12f, HoloSkin.Cyan, true, TextAlignmentOptions.Center, "Key", UITheme.TextRole.Body);
             HudKit.Stretch(ct.rectTransform);
-            s.label = HudKit.AddText(box, Label, 14f, Color.white, true, TextAlignmentOptions.MidlineLeft, "Text", UITheme.TextRole.Body);
-            UILayout.Place(s.label.rectTransform, 54f, 4f, W - 54f, 24f);
+            s.label = HudKit.AddText(box, Label, 14f, HoloSkin.TextWhite, true, TextAlignmentOptions.MidlineLeft, "Text", UITheme.TextRole.Body);
+            UILayout.Place(s.label.rectTransform, 64f, 6f, W - 64f - Slant - 6f, 24f);
             var track = HudKit.NewRect("DecoTrack", box);
-            UILayout.Place(track, 0f, 34f, W, 3f);
-            HudKit.AddImage(track, new Color(1f, 1f, 1f, .25f));
+            UILayout.Place(track, TrackX, 35f, TrackW, 2f);
+            HudKit.AddImage(track, HoloSkin.Alpha(HoloSkin.Cyan, .2f));
             s.fill = HudKit.NewRect("HoldFill", track);
             s.fill.anchorMin = new Vector2(0f, 0f); s.fill.anchorMax = new Vector2(0f, 1f); s.fill.pivot = new Vector2(0f, .5f);
             s.fill.anchoredPosition = Vector2.zero; s.fill.sizeDelta = Vector2.zero;
-            HudKit.AddImage(s.fill, theme.blue);
+            HudKit.AddImage(s.fill, HoloSkin.Cyan);
             s.Evaluate(0f);
             return s;
         }
+
+        const float Slant = 10f, TrackX = 12f, TrackW = W - 12f - Slant - 4f;
+        RawImage scan;
+        float drift;
 
         /// <summary>The hold `t` seconds in: the bar full at HoldSeconds, the label スキップ中… while anything is held.</summary>
         public void Evaluate(float t)
         {
             float p = Mathf.Clamp01(t / HoldSeconds);
-            float w = W * p;
+            float w = TrackW * p;
             if (fill.sizeDelta.x != w) fill.sizeDelta = new Vector2(w, 0f);
             string s = p > 0f ? LabelHolding : idleLabel;
             if (label.text != s) label.text = s;
@@ -106,6 +124,7 @@ namespace Blindside.UI
             if (fired || onSkip == null) return;
             float dt = Time.unscaledDeltaTime;
             age += dt;
+            if (!UIMotionSettings.reduceMotion) { drift = Mathf.Repeat(drift + dt, 1000f); HoloSkin.PoseScan(scan, drift); }
             if (PauseMenu.IsOpen)
             {
                 // the menu is up: ESC is its own (to close it), and nothing is held

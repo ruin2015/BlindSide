@@ -1,11 +1,14 @@
-// The HUD's END TURN button (#end, ui_spec "턴 종료"): 300×56, bottom right (x 20, bottom 20), a blue parallelogram whose top-left corner is
-// cut by 18 (SlantedGraphic LeftEdge), dark warning stripes flowing over it (HazardStripe, Deco, one cell per 1.2s), "END TURN" 22 display
-// (.12em) over "ターン終了" 12 body on the left, and a 60 wide ink block with "▶▶" 20 display on the right.
+// The HUD's END TURN button (#end, ui_spec "턴 종료"): 300×56, bottom right (x 20, bottom 20). Holographic skin (HoloSkin; the flat blue
+// version is UI/Legacy/KitEndButton.cs.txt): dark glass whose top-left corner is cut by 18 (SlantedGraphic LeftEdge, a Mask for what is
+// inside it) with a hex lattice and scan lines drifting in it, cyan edge lines top and bottom, "END TURN" 22 display (.12em) over
+// "ターン終了" 12 body on the left, and a 60 wide cyan glass block with corner brackets and "▶▶" 20 display on the right. A hover glitches
+// the title sideways for a moment as the light sweeps.
 // It is a Button (onClick, interactable and SetActive keep working for GameplayUIBridge / PlayerSelectionController) with the same state
 // grammar as TacticalButton, as ITimedEffect.Evaluate(t) from the pose it had to the new one (Update only advances an unscaled clock):
 //   hover     brighter (+shine) and the light sweep runs once (.5s)          pressed   darker
 //   disabled  greyscale, the whole button at alpha .4, stripes stopped, no sweep (not the player's turn / a modal is open)
-//   pulse     (SetPulse, called through UIPulse.SetOn when every unit has acted) brightness 1.0 ↔ 1.25 over 1.2s, the right block turns acc
+//   pulse     (SetPulse, called through UIPulse.SetOn when every unit has acted) brightness 1.0 ↔ 1.25 over 1.2s, the right block lights
+//             solid cyan (the arrows go ink) and the edge lines and the lattice glow with the wave
 // Brightness is a white overlay (DecoShine): alpha decoration is blended in sRGB terms, not by the linear framebuffer. No allocation per frame.
 using TMPro;
 using UnityEngine;
@@ -20,10 +23,19 @@ namespace Blindside.UI
         const float ShineHover = .10f, ShinePulse = .19f, PressDark = .18f, DisabledAlpha = .4f, MixTime = .16f;
 
         public Image body, shine, arrowBg;
-        public HazardStripe stripe;
+        public HazardStripe stripe;   // (the flat skin's; null in the holographic one)
         public KitSweep sweep;
         public CanvasGroup group;
         public TMP_Text main, sub, arrow;
+        public RawImage hex, scan;
+        public Image edgeTop, edgeBottom;
+        public CornerBrackets brackets;
+        public Vector2 mainPos;
+        float drift;
+
+        const float GlitchTime = .18f, EdgeTopA = .9f, EdgeBottomA = .45f, ArrowIdleA = .16f;
+        // the hover glitch: the title's sideways offsets, each held for a sixth of GlitchTime
+        static readonly float[] GlitchX = { 3f, -4f, 2f, -2f, 1f, 0f };
 
         TacticalButton.Visual target = TacticalButton.Visual.Normal;
         float fromHover, toHover, fromPress, toPress, hover, press;
@@ -115,8 +127,15 @@ namespace Blindside.UI
             Apply();
             if (sweep != null)
             {
-                sweep.over = Blue;
+                sweep.over = HoloSkin.Glass;
                 if (sweepActive && target != TacticalButton.Visual.Disabled) sweep.Evaluate(sweepAge0 + t); else sweep.Rest();
+            }
+            if (main != null)
+            {
+                float g = sweepActive && target != TacticalButton.Visual.Disabled && !UIMotionSettings.reduceMotion ? sweepAge0 + t : GlitchTime;
+                float jx = g < GlitchTime ? GlitchX[Mathf.Min(GlitchX.Length - 1, (int)(g / GlitchTime * GlitchX.Length))] : 0f;
+                var p = new Vector2(mainPos.x + jx, mainPos.y);
+                if (main.rectTransform.anchoredPosition != p) main.rectTransform.anchoredPosition = p;
             }
         }
 
@@ -132,17 +151,32 @@ namespace Blindside.UI
             float k = dis ? 0f : pulseMix * wave;
             float mix = dis ? 0f : pulseMix;
 
-            Color bodyCol = Blue, dark = Color.Lerp(Blue, Color.black, .1f), ink = Color.Lerp(Ink, KitPalette.Get(KitColor.Acc), mix);
-            Color arrowCol = Color.Lerp(Color.white, Ink, mix), txt = Color.white, subCol = Color.Lerp(Blue, Color.white, .9f);
+            Color cyan = HoloSkin.Cyan;
+            Color bodyCol = HoloSkin.Glass, dark = Color.Lerp(Blue, Color.black, .1f);
+            Color ink = HoloSkin.Alpha(cyan, Mathf.Lerp(ArrowIdleA + .08f * hover, .95f, mix));
+            Color arrowCol = Color.Lerp(cyan, Ink, mix), txt = HoloSkin.TextWhite, subCol = HoloSkin.Alpha(cyan, .9f);
+            float glow = Mathf.Max(hover * .5f, k);
+            Color top = HoloSkin.Alpha(Color.Lerp(cyan, Color.white, glow * .5f), Mathf.Min(1f, EdgeTopA + glow * .1f));
+            Color bottom = HoloSkin.Alpha(cyan, EdgeBottomA + glow * .4f);
+            Color hexCol = HoloSkin.Alpha(cyan, HoloSkin.HexA * (1f + hover * .8f + k * 1.2f));
+            Color scanCol = HoloSkin.Alpha(cyan, HoloSkin.ScanA * (1f + hover * .5f));
+            Color br = HoloSkin.Alpha(Color.Lerp(cyan, Ink, mix), .9f);
             if (dis)
             {
                 bodyCol = HudKit.Grayscale(bodyCol); dark = HudKit.Grayscale(dark); ink = HudKit.Grayscale(ink);
                 arrowCol = HudKit.Grayscale(arrowCol); txt = HudKit.Grayscale(txt); subCol = HudKit.Grayscale(subCol);
+                top = HudKit.Grayscale(top); bottom = HudKit.Grayscale(bottom); hexCol = HudKit.Grayscale(hexCol); scanCol = HudKit.Grayscale(scanCol);
+                br = HudKit.Grayscale(br);
             }
             body.color = bodyCol;
             if (stripe != null && (stripe.stripeColor != dark || stripe.gapColor != bodyCol)) { stripe.stripeColor = dark; stripe.gapColor = bodyCol; stripe.SetVerticesDirty(); }
             arrowBg.color = ink; arrow.color = arrowCol;
             main.color = txt; sub.color = subCol;
+            if (edgeTop != null) edgeTop.color = top;
+            if (edgeBottom != null) edgeBottom.color = bottom;
+            if (hex != null) hex.color = hexCol;
+            if (scan != null) scan.color = scanCol;
+            if (brackets != null && brackets.bracketColor != br) { brackets.bracketColor = br; brackets.SetVerticesDirty(); }
 
             Color sh = press > 0f ? new Color(0f, 0f, 0f, PressDark * press) : new Color(1f, 1f, 1f, Mathf.Max(ShineHover * hover, ShinePulse * k));
             if (dis) sh.a = 0f;
@@ -166,6 +200,19 @@ namespace Blindside.UI
                 pulseMix = Mathf.MoveTowards(pulseMix, goal, dt / MixTime);
                 Apply();
             }
+            // the lattice and the scan lines drift inside the glass (still while disabled or with reduced motion)
+            if (target != TacticalButton.Visual.Disabled && !UIMotionSettings.reduceMotion)
+            {
+                drift = Mathf.Repeat(drift + dt, 1000f);
+                PoseDrift(drift);
+            }
+        }
+
+        /// <summary>The glass's lattice and scan lines `t` seconds into their drift.</summary>
+        public void PoseDrift(float t)
+        {
+            HoloSkin.PoseHex(hex, t);
+            HoloSkin.PoseScan(scan, t);
         }
 
         // ---- build ------------------------------------------------------------------------------------------------------------
@@ -180,57 +227,61 @@ namespace Blindside.UI
             HudKit.Stretch(rt);
             var group = go.AddComponent<CanvasGroup>();
 
+            // the glass (a mask: the lattice, the scan lines, the sweep and the shine stay inside its cut corner)
             var bodyRt = HudKit.NewRect("Body", rt);
             HudKit.Stretch(bodyRt);
-            var body = HudKit.AddImage(bodyRt, theme.blue, raycast: true);
+            var body = HudKit.AddImage(bodyRt, HoloSkin.Glass, raycast: true);
             var slant = bodyRt.gameObject.AddComponent<SlantedGraphic>();
             slant.Set(SlantedGraphic.Size.Custom, SlantedGraphic.Direction.LeftEdge, Slant);
+            bodyRt.gameObject.AddComponent<Mask>().showMaskGraphic = true;
 
-            var stripeRt = HudKit.NewRect("DecoStripe", bodyRt);
-            HudKit.Stretch(stripeRt);
-            var stripe = stripeRt.gameObject.AddComponent<HazardStripe>();
-            stripe.raycastTarget = false;
-            stripe.stripeWidth = 10f; stripe.period = 20f; stripe.cycle = 1.2f;
-            stripe.stripeColor = Color.Lerp(theme.blue, Color.black, .1f); stripe.gapColor = theme.blue;
-            stripe.over = theme.blue;
-            stripe.MatchShape(slant);
-            stripe.Evaluate(0f);
+            var hex = HoloSkin.Hex(bodyRt);
+            var scan = HoloSkin.Scan(bodyRt);
 
             var sweepRt = HudKit.NewRect("DecoSweep", bodyRt);
             HudKit.Stretch(sweepRt);
             var sweep = sweepRt.gameObject.AddComponent<KitSweep>();
             sweep.raycastTarget = false;
+            sweep.lightColor = new Color(.75f, .97f, 1f, .45f);
+            sweep.over = HoloSkin.Glass;
             sweep.MatchShape(slant);
             sweep.Rest();
 
             var shineRt = HudKit.NewRect("DecoShine", bodyRt);
             HudKit.Stretch(shineRt);
             var shine = HudKit.AddImage(shineRt, new Color(1f, 1f, 1f, 0f));
-            shineRt.gameObject.AddComponent<SlantedGraphic>().Set(SlantedGraphic.Size.Custom, SlantedGraphic.Direction.LeftEdge, Slant);
+
+            // the edge lines: the top from where the cut corner ends, the bottom the whole width
+            var edgeTop = HoloSkin.EdgeLine(rt, "DecoEdgeTop", true, 2f, Slant, 0f, HoloSkin.Cyan);
+            var edgeBottom = HoloSkin.EdgeLine(rt, "DecoEdgeBottom", false, 2f, 0f, 0f, HoloSkin.Cyan);
 
             // #end .l{padding:9px 20px 0 36px}: b 22/1, small 12/1.25
             float colW = W - 36f - ArrowW - 20f;
-            var main = HudKit.AddText(rt, "END TURN", 22f, Color.white, true, TextAlignmentOptions.TopLeft, "Main", UITheme.TextRole.Display);
+            var main = HudKit.AddText(rt, "END TURN", 22f, HoloSkin.TextWhite, true, TextAlignmentOptions.TopLeft, "Main", UITheme.TextRole.Display);
             main.characterSpacing = 12f;
             UILayout.LineHeight(main, 1f);
             UILayout.Place(main.rectTransform, 36f, 9f, colW, 22f);
-            var sub = HudKit.AddText(rt, "ターン終了", 12f, Color.Lerp(theme.blue, Color.white, .9f), false, TextAlignmentOptions.TopLeft, "Sub", UITheme.TextRole.Body);
+            var sub = HudKit.AddText(rt, "ターン終了", 12f, HoloSkin.Cyan, false, TextAlignmentOptions.TopLeft, "Sub", UITheme.TextRole.Body);
             UILayout.LineHeight(sub, 1.25f);
             UILayout.Place(sub.rectTransform, 36f, 31f, colW, 16f);
 
             var arrowRt = HudKit.NewRect("Arrow", rt);
             arrowRt.anchorMin = new Vector2(1f, 0f); arrowRt.anchorMax = new Vector2(1f, 1f); arrowRt.pivot = new Vector2(1f, .5f);
             arrowRt.anchoredPosition = Vector2.zero; arrowRt.sizeDelta = new Vector2(ArrowW, 0f);
-            var arrowBg = HudKit.AddImage(arrowRt, theme.ink);
-            var arrow = HudKit.AddText(arrowRt, "▶▶", 20f, Color.white, true, TextAlignmentOptions.Center, "Glyph", UITheme.TextRole.Display);
+            var arrowBg = HudKit.AddImage(arrowRt, HoloSkin.Alpha(HoloSkin.Cyan, ArrowIdleA));
+            var brackets = CornerBrackets.Create(arrowRt, "DecoBrackets", HoloSkin.Cyan, 10f, 2f, 4f, HoloSkin.Glass);
+            var arrow = HudKit.AddText(arrowRt, "▶▶", 20f, HoloSkin.Cyan, true, TextAlignmentOptions.Center, "Glyph", UITheme.TextRole.Display);
             arrow.characterSpacing = -10f;
             HudKit.Stretch(arrow.rectTransform);
 
             var b = go.AddComponent<KitEndButton>();
             b.transition = Transition.None;
             b.targetGraphic = body;
-            b.body = body; b.shine = shine; b.arrowBg = arrowBg; b.stripe = stripe; b.sweep = sweep; b.group = group;
+            b.body = body; b.shine = shine; b.arrowBg = arrowBg; b.stripe = null; b.sweep = sweep; b.group = group;
             b.main = main; b.sub = sub; b.arrow = arrow;
+            b.hex = hex; b.scan = scan; b.edgeTop = edgeTop; b.edgeBottom = edgeBottom; b.brackets = brackets;
+            b.mainPos = main.rectTransform.anchoredPosition;
+            b.PoseDrift(0f);
             b.Go(TacticalButton.Visual.Normal, true);
             return b;
         }

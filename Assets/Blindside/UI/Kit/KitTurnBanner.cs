@@ -48,11 +48,24 @@ namespace Blindside.UI
         }
 
         /// <summary>The same banner with its own small line over the title (the deployment: "BEFORE BREACH" · DEPLOYMENT).</summary>
-        public void Play(string label, string titleText, Color color)
+        public void Play(string label, string titleText, Color color, string sub = null)
         {
             turnText.text = label ?? "";
             Begin(titleText, color);
+            SetSub(sub);
         }
+
+        /// <summary>A line under the title (the deployment: the operation's objective); null / empty: none.</summary>
+        void SetSub(string sub)
+        {
+            if (subText == null) return;
+            bool on = !string.IsNullOrEmpty(sub);
+            subText.text = on ? "作戦目標 · " + sub : "";
+            subText.gameObject.SetActive(on);
+        }
+
+        public TMP_Text subText;
+        public const float SubSize = 18f, SubY = -84f;
 
         public const string DeployLabel = "BEFORE BREACH", DeployTitle = "DEPLOYMENT", PrepTitle = "PREPARATION";
 
@@ -71,6 +84,7 @@ namespace Blindside.UI
         void Begin(string titleText, Color color)
         {
             hold = false;
+            SetSub(null);
             gameObject.SetActive(true);
             title.text = ghostRText.text = ghostCText.text = titleText;
             turnText.color = color;
@@ -138,6 +152,8 @@ namespace Blindside.UI
             float jx = g * 26f * Hash(step, 1), jy = g * 5f * Hash(step, 2);
             titleRt.anchoredPosition = new Vector2(jx, -14f + jy);
             title.alpha = alpha;
+            if (subText != null && subText.gameObject.activeSelf)
+                subText.alpha = !shown ? 0f : t >= OutFrom ? 1f - outK : Mathf.Clamp01((t - GlitchInEnd) / .25f);   // (in once the title has settled)
             float split = g * 14f;
             ghostR.anchoredPosition = new Vector2(jx - split * (1f + Hash(step, 3) * .5f), -14f + jy + g * 3f * Hash(step, 4));
             ghostC.anchoredPosition = new Vector2(jx + split * (1f + Hash(step, 5) * .5f), -14f + jy - g * 3f * Hash(step, 6));
@@ -219,6 +235,15 @@ namespace Blindside.UI
             b.ghostRText = TitleText(root, "DecoGhostR", font, GhostR); b.ghostR = b.ghostRText.rectTransform;
             b.ghostCText = TitleText(root, "DecoGhostC", font, GhostC); b.ghostC = b.ghostCText.rectTransform;
             b.title = TitleText(root, "Title", font, Color.white); b.titleRt = b.title.rectTransform;
+
+            // the objective line under the title (the deployment)
+            b.subText = HudKit.AddText(root, "", SubSize, new Color(1f, 1f, 1f, .9f), false, TextAlignmentOptions.Center, "Sub", UITheme.TextRole.Body);
+            b.subText.textWrappingMode = TextWrappingModes.NoWrap;
+            var srt = b.subText.rectTransform;
+            srt.anchorMin = srt.anchorMax = new Vector2(.5f, .5f); srt.pivot = new Vector2(.5f, .5f);
+            srt.sizeDelta = new Vector2(1200f, 26f); srt.anchoredPosition = new Vector2(0f, SubY);
+            UIUtil.GetOrAdd<LintIgnoreOverlap>(b.subText.gameObject);   // (the title's line box reaches down to it; the glyphs keep clear)
+            b.subText.gameObject.SetActive(false);
 
             for (int i = 0; i < 3; i++)
             {

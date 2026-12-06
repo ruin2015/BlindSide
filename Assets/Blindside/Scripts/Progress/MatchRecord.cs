@@ -61,6 +61,12 @@ namespace Blindside.Progress
             }
         }
 
+        /// <summary>`u` stayed aboard (the deployment's squad limit): it took no part — no line in the record, no experience, not on the result.</summary>
+        public void Bench(object u)
+        {
+            if (u != null && byUnit.TryGetValue(u, out var r)) { Lines.Remove(r); byUnit.Remove(u); }
+        }
+
         /// <summary>`spotter` revealed `target` (its drone / scan): if an ally of the spotter kills it, the spotter assisted.</summary>
         public void NoteSpot(object spotter, object target)
         {

@@ -64,7 +64,7 @@ namespace Blindside.UI
         class Card
         {
             public RectTransform rt; public CanvasGroup group; public Vector2 home;
-            public TMP_Text level, mastery; public RectTransform levelFill, masteryFill; public GameObject levelUp, masteryUp;
+            public TMP_Text level, mastery; public RectTransform levelFill, masteryFill; public GameObject levelUp, masteryUp, gains;
             public AwardLine line;
             public int shownLevel = -1, shownMastery = -1;
         }
@@ -327,6 +327,11 @@ namespace Blindside.UI
             if (lv != c.shownLevel) { c.shownLevel = lv; c.level.SetText("{0}", (float)lv); }
             bool up = lv > l.levelFrom;
             if (c.levelUp.activeSelf != up) c.levelUp.SetActive(up);
+            if (c.gains != null)
+            {
+                bool g = p >= .999f;   // (with the chips, once the bars have filled)
+                if (c.gains.activeSelf != g) c.gains.SetActive(g);
+            }
 
             if (c.mastery == null) return;
             int wl = l.wLevelFrom, wx = l.wExpFrom;
@@ -660,6 +665,22 @@ namespace Blindside.UI
             }
             c.levelUp.SetActive(false);
             if (c.masteryUp != null) c.masteryUp.SetActive(false);
+
+            // over the LEVEL UP / MASTERY UP chips: what was gained (stat points, the gun's damage and headshot chance), lit with them
+            string gainText = ExpGainPopup.GainText(line.LevelsGained, line.MasteryGained, "\n");
+            if (gainText != null)
+            {
+                int rows = gainText.IndexOf('\n') >= 0 ? 2 : 1;
+                float gh = 8f + rows * 15f;
+                var gl = HudKit.NewRect("Gains", c.rt);
+                UILayout.Place(gl, 8f, PhotoH - 66f - gh, CardW - 16f, gh);
+                HudKit.AddImage(gl, new Color(theme.ink.r, theme.ink.g, theme.ink.b, .88f));
+                var gt = HudKit.AddText(gl, gainText, 11f, Gold, true, TextAlignmentOptions.MidlineRight, "Text", UITheme.TextRole.Body);
+                gt.textWrappingMode = TextWrappingModes.NoWrap;
+                UILayout.Place(gt.rectTransform, 6f, 0f, CardW - 28f, gh);
+                c.gains = gl.gameObject;
+                c.gains.SetActive(false);
+            }
             return c;
         }
 

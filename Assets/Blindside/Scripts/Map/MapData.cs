@@ -138,6 +138,9 @@ namespace Blindside.Map
         public bool dusk;
         /// <summary>Who the player fields on this operation (empty: the whole squad), and whether the operators' abilities are off. Not in the map's own data.</summary>
         public string[] squadKeys;
+        /// <summary>How many of the squad may be dropped at the deployment (0: no limit) — the operation's 出撃人数 (MapCatalog.Entry.squadSize);
+        /// the whole squad is aboard and the player picks who goes by dropping them. Not in the map's own data.</summary>
+        public int deployLimit;
         public bool noAbilities;
         /// <summary>The intro's first radio line (empty: the default 「緊張しろ、新入り。…」). Not in the map's own data.</summary>
         public string briefOpening;

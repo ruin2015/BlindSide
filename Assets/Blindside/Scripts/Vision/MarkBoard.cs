@@ -38,7 +38,11 @@ namespace Blindside.Vision
         {
             Marks.RemoveAll(m => m.Team == team && Mathf.Sqrt((m.X - x) * (m.X - x) + (m.Y - y) * (m.Y - y)) < .7f);
             Marks.Add(new Mark { Team = team, X = x, Y = y, Kind = kind, Until = PhaseCount + 2, T0 = Time.unscaledTime });
+            Added?.Invoke(team, x, y, kind);
         }
+
+        /// <summary>A mark was made for `team` (a shot heard, a wall broken, an enemy spotted): the enemy AI's intel.</summary>
+        public event System.Action<OperatorTeam, float, float, MarkKind> Added;
 
         /// <summary>`m.until > G.phaseCount`.</summary>
         public bool IsLive(Mark m) => m.Until > PhaseCount;

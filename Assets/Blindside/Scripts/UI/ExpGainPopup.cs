@@ -38,7 +38,7 @@ namespace Blindside.UI
             public ProgressLive.Gain g;
             public TMP_Text level, mastery;
             public RectTransform levelFill, masteryFill;
-            public GameObject levelUp, masteryUp;
+            public GameObject levelUp, masteryUp, gains;
             public int shownLevel = -1, shownMastery = -1;
         }
         readonly List<Card> cards = new List<Card>(2);
@@ -100,6 +100,9 @@ namespace Blindside.UI
         static void PoseCard(Card c, float p)
         {
             var g = c.g;
+            // what the level / mastery gained gives, once the bars have filled
+            bool gains = c.gains != null && p >= .999f;
+            if (c.gains != null && c.gains.activeSelf != gains) c.gains.SetActive(gains);
             int add = Mathf.RoundToInt(g.exp * p);
             int lv = g.levelFrom, ex = g.expFrom;
             ProgressRules.AddExp(ref lv, ref ex, add, ProgressRules.LevelNeed, ProgressRules.MaxLevel);
@@ -215,7 +218,36 @@ namespace Blindside.UI
             }
             c.levelUp.SetActive(false);
             c.masteryUp.SetActive(false);
+
+            // under the card: what the levels / mastery gained give (shown once the bars have filled)
+            string gainText = GainText(g.levelTo - g.levelFrom, g.wLevelTo - g.wLevelFrom);
+            if (gainText != null)
+            {
+                var gl = HudKit.NewRect("Gains", root);
+                UILayout.Place(gl, x + 24f, Y + CardH + 4f, CardW - 24f, 22f);
+                HudKit.AddImage(gl, new Color(theme.ink.r, theme.ink.g, theme.ink.b, .9f));
+                gl.gameObject.AddComponent<SlantedGraphic>().Set(SlantedGraphic.Size.Custom, SlantedGraphic.Direction.Right, 8f);
+                var gt = HudKit.AddText(gl, gainText, 12f, Gold, true, TextAlignmentOptions.MidlineLeft, "Text", UITheme.TextRole.Body);
+                gt.textWrappingMode = TextWrappingModes.NoWrap;
+                UILayout.Place(gt.rectTransform, 12f, 0f, CardW - 48f, 22f);
+                c.gains = gl.gameObject;
+                c.gains.SetActive(false);
+            }
             return c;
+        }
+
+        /// <summary>What `levels` levels and `mastery` mastery levels give: the stat points to spend, and the gun's damage and headshot
+        /// chance (null: nothing gained).</summary>
+        public static string GainText(int levels, int mastery, string sep = "   ")
+        {
+            if (levels <= 0 && mastery <= 0) return null;
+            string s = levels > 0 ? "ステータスポイント +" + levels * ProgressRules.PointsPerLevel : "";
+            if (mastery > 0)
+            {
+                if (s.Length > 0) s += sep;
+                s += "与ダメージ +" + (mastery * ProgressBonus.MasteryDamage * 100f).ToString("0") + "% · HS率 +" + (mastery * ProgressBonus.MasteryCrit).ToString("0.#") + "%";
+            }
+            return s;
         }
 
         static string WeaponName(OperatorData op, string key)

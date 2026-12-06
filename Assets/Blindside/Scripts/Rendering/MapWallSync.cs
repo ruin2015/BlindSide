@@ -190,6 +190,22 @@ namespace Blindside.Rendering
             ApplyVision(lastVisible);
         }
 
+        public enum BlockKind { Wood, Hard, Crate }
+
+        /// <summary>The material the shown blocks of one kind wear (its own, not a mirror swap), from the first active one; null with
+        /// none. The battle stage dresses its set in it, so the set looks like the map whatever skin the operation gave the walls.</summary>
+        public static Material MaterialOf(BlockKind kind)
+        {
+            var d = kind == BlockKind.Wood ? blocks : kind == BlockKind.Hard ? hardBlocks : crateBlocks;
+            foreach (var (cell, r, _) in mains)
+            {
+                if (r == null || !d.TryGetValue(cell, out var go) || go == null || !go.activeInHierarchy) continue;
+                if (r.transform != go.transform && !r.transform.IsChildOf(go.transform)) continue;
+                return swappedOriginals.TryGetValue(r, out var own) ? own : r.sharedMaterial;
+            }
+            return null;
+        }
+
         /// <summary>World bounds of the wall block drawn for `cell`, or false when the scene has none.</summary>
         public static bool TryGetBlockBounds(Vector2Int cell, out Bounds b)
         {

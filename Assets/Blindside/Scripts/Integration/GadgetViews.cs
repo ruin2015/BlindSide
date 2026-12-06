@@ -94,7 +94,8 @@ namespace Blindside.Integration
                 bool dead = c.disabledLeft > 0;
                 o.shorted.SetOn(dead);
                 if (dead) { if (o.led.activeSelf) o.led.SetActive(false); continue; }
-                o.go.transform.rotation = Quaternion.Euler(0f, -Mathf.Sin(t / 1500f + c.x) * .8f * Mathf.Rad2Deg, 0f);
+                // (only the head sweeps: the stand stays put)
+                o.head.localRotation = Quaternion.Euler(0f, -Mathf.Sin(t / 1500f + c.x) * .8f * Mathf.Rad2Deg, 0f);
                 o.led.SetActive(Mathf.Sin(t / 200f) > 0f);
             }
         }
@@ -109,28 +110,117 @@ namespace Blindside.Integration
             return false;
         }
 
+        // The camera's look (the source's pole + box, redrawn): a bullet camera on a stand, as tall as before (its head at .95).
+        //   stand   the map's fixed cameras: a floor plate and a slim mast; a placed one (a gadget): a tripod with a battery pack
+        //           (an accent stripe on it) and an aerial
+        //   head    on a pan joint at the mast's top (Head: the part that sweeps) — a pale housing lying along +x, tipped down
+        //           CamTilt degrees, under a sun visor; a dark bezel and a glass lens at its front, a dark cap at its back
+        //   LED     red, on the visor's back (seen from above, where the match's camera is) and a small one under the lens;
+        //           both blink together
+        // The head is drawn CamHeadScale times its real size, so that it reads from the match's camera, high above. The shell's
+        // grey is what the scene's light turns into off-white (a brighter one burns out to a flat white).
+        const float CamHeadY = .86f, CamHeadScale = 1.5f, CamTilt = 12f, MastWidth = .06f;
+        static readonly Color CamShell = new Color32(0xa2, 0xa8, 0xaf, 0xff), CamVisor = new Color32(0x5a, 0x63, 0x6d, 0xff),
+            CamDark = new Color32(0x1c, 0x20, 0x26, 0xff), CamGlass = new Color32(0x0c, 0x1c, 0x30, 0xff),
+            CamAccent = new Color32(0xff, 0xc8, 0x1e, 0xff);
+        Material camPoleMat, camJointMat, camShellMat, camVisorMat, camDarkMat, camGlassMat, camAccentMat, camLedMat;
+
+        /// <summary>A cylinder lying along x: `length` long, `width` across, centred on `at`.</summary>
+        static GameObject Barrel(string name, Transform parent, Material mat, Vector3 at, float length, float width)
+        {
+            var b = Prim(PrimitiveType.Cylinder, name, parent, mat);
+            b.transform.localPosition = at;
+            b.transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
+            b.transform.localScale = new Vector3(width, length / 2f, width);   // Unity cylinder: 2 tall, 1 wide
+            return b;
+        }
+
+        /// <summary>An upright part: a cylinder `width` across from `from` to `to`.</summary>
+        static GameObject Rod(string name, Transform parent, Material mat, Vector3 from, Vector3 to, float width)
+        {
+            var r = Prim(PrimitiveType.Cylinder, name, parent, mat);
+            var d = to - from;
+            r.transform.localPosition = (from + to) / 2f;
+            r.transform.localRotation = Quaternion.FromToRotation(Vector3.up, d.normalized);
+            r.transform.localScale = new Vector3(width, d.magnitude / 2f, width);
+            return r;
+        }
+
         CamGo BuildCam(SurveillanceCamera c, bool def)
         {
+            if (camPoleMat == null)
+            {
+                camPoleMat = Lit(Pole); camJointMat = Lit(Head); camShellMat = Lit(CamShell); camVisorMat = Lit(CamVisor); camDarkMat = Lit(CamDark);
+                camGlassMat = Lit(CamGlass); camAccentMat = Lit(CamAccent); camLedMat = Unlit(Led, 3000);
+                if (camGlassMat.HasProperty("_Smoothness")) camGlassMat.SetFloat("_Smoothness", .9f);
+            }
             var go = new GameObject(c.placed ? "Camera_Placed" : "Camera_Fixed");
             go.transform.SetParent(root, false);
             go.transform.position = GridSpace.GridToWorld(c.x, c.y, 0f);
-            var pole = Prim(PrimitiveType.Cylinder, "Pole", go.transform, Lit(Pole));
-            pole.transform.localPosition = new Vector3(0f, .45f, 0f);
-            pole.transform.localScale = new Vector3(.07f, .45f, .07f);   // Unity cylinder: 2 tall, 1 wide
-            var head = Prim(PrimitiveType.Cube, "Head", go.transform, Lit(Head));
-            head.transform.localPosition = new Vector3(0f, .95f, 0f);
-            head.transform.localScale = new Vector3(.24f, .15f, .18f);
-            var led = Prim(PrimitiveType.Sphere, "Led", go.transform, Unlit(Led, 3000));
-            led.transform.localPosition = new Vector3(.13f, .97f, 0f);
-            led.transform.localScale = Vector3.one * .1f;                // Unity sphere: diameter 1
+            var t = go.transform;
+
+            // ---- the stand ----
+            Rod("Mast", t, camPoleMat, new Vector3(0f, c.placed ? .4f : 0f, 0f), new Vector3(0f, CamHeadY, 0f), MastWidth);
+            if (c.placed)
+            {
+                var hub = new Vector3(0f, .44f, 0f);
+                for (int i = 0; i < 3; i++)
+                {
+                    float a = (i * 120f + 30f) * Mathf.Deg2Rad;
+                    Rod("Leg" + i, t, camPoleMat, hub, new Vector3(Mathf.Cos(a) * .24f, .01f, Mathf.Sin(a) * .24f), .03f);
+                }
+                var hubGo = Prim(PrimitiveType.Cylinder, "Hub", t, camJointMat);
+                hubGo.transform.localPosition = hub; hubGo.transform.localScale = new Vector3(.085f, .035f, .085f);
+                var pack = Prim(PrimitiveType.Cube, "Pack", t, camDarkMat);
+                pack.transform.localPosition = new Vector3(-.055f, .62f, 0f); pack.transform.localScale = new Vector3(.07f, .14f, .1f);
+                var stripe = Prim(PrimitiveType.Cube, "PackStripe", t, camAccentMat);
+                stripe.transform.localPosition = new Vector3(-.055f, .665f, 0f); stripe.transform.localScale = new Vector3(.074f, .022f, .104f);
+                Rod("Aerial", t, camDarkMat, new Vector3(-.07f, .69f, .03f), new Vector3(-.085f, .86f, .03f), .012f);
+            }
+            else
+            {
+                var plate = Prim(PrimitiveType.Cylinder, "Plate", t, camJointMat);
+                plate.transform.localPosition = new Vector3(0f, .012f, 0f); plate.transform.localScale = new Vector3(.3f, .012f, .3f);
+                var foot = Prim(PrimitiveType.Cylinder, "Foot", t, camPoleMat);
+                foot.transform.localPosition = new Vector3(0f, .05f, 0f); foot.transform.localScale = new Vector3(.09f, .03f, .09f);
+            }
+
+            // ---- the head: what sweeps ----
+            var head = new GameObject("Head").transform;
+            head.SetParent(t, false);
+            head.localPosition = new Vector3(0f, CamHeadY, 0f);
+            head.localScale = Vector3.one * CamHeadScale;
+            var joint = Prim(PrimitiveType.Cylinder, "PanJoint", head, camJointMat);
+            joint.transform.localPosition = new Vector3(0f, .015f, 0f); joint.transform.localScale = new Vector3(.075f, .025f, .075f);
+            var arm = Prim(PrimitiveType.Cube, "Arm", head, camJointMat);
+            arm.transform.localPosition = new Vector3(0f, .06f, 0f); arm.transform.localScale = new Vector3(.045f, .07f, .045f);
+            var tilt = new GameObject("Tilt").transform;
+            tilt.SetParent(head, false);
+            tilt.localPosition = new Vector3(0f, .11f, 0f);
+            tilt.localRotation = Quaternion.Euler(0f, 0f, -CamTilt);   // (its nose, +x, down)
+            Barrel("Housing", tilt, camShellMat, new Vector3(.02f, 0f, 0f), .3f, .13f);
+            var visor = Prim(PrimitiveType.Cube, "Visor", tilt, camVisorMat);   // (narrower than the housing: the pale shell shows either side of it from above)
+            visor.transform.localPosition = new Vector3(.05f, .073f, 0f); visor.transform.localScale = new Vector3(.36f, .014f, .1f);
+            Barrel("Bezel", tilt, camDarkMat, new Vector3(.176f, 0f, 0f), .024f, .136f);
+            var lens = Prim(PrimitiveType.Sphere, "Lens", tilt, camGlassMat);
+            lens.transform.localPosition = new Vector3(.186f, 0f, 0f); lens.transform.localScale = new Vector3(.04f, .09f, .09f);
+            Barrel("BackCap", tilt, camDarkMat, new Vector3(-.138f, 0f, 0f), .02f, .112f);
+
+            var led = new GameObject("Led");
+            led.transform.SetParent(tilt, false);
+            var ledTop = Prim(PrimitiveType.Sphere, "LedTop", led.transform, camLedMat);
+            ledTop.transform.localPosition = new Vector3(-.08f, .09f, 0f); ledTop.transform.localScale = Vector3.one * .07f;   // Unity sphere: diameter 1
+            var ledFront = Prim(PrimitiveType.Sphere, "LedFront", led.transform, camLedMat);
+            ledFront.transform.localPosition = new Vector3(.19f, -.05f, 0f); ledFront.transform.localScale = Vector3.one * .03f;
+            foreach (var mr in led.GetComponentsInChildren<MeshRenderer>()) mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             if (def)
             {
                 var ring = Flat("Range", go.transform, ElectricFieldView.BuildRing(.975f, 1f, 128), Unlit(new Color(CamRing.r, CamRing.g, CamRing.b, .35f), 3002));
                 ring.transform.localPosition = new Vector3(0f, .05f, 0f);
                 ring.transform.localScale = new Vector3(3.2f, 3.2f, 3.2f);
             }
-            var shorted = FxShortCircuit.Attach(go.transform, new Vector3(0f, .95f, 0f), 1f, c.GetHashCode());
-            return new CamGo { go = go, head = head.transform, led = led, shorted = shorted };
+            var shorted = FxShortCircuit.Attach(go.transform, new Vector3(0f, CamHeadY + .11f * CamHeadScale, 0f), 1f, c.GetHashCode());
+            return new CamGo { go = go, head = head, led = led, shorted = shorted };
         }
 
         // ---------------- gas ----------------

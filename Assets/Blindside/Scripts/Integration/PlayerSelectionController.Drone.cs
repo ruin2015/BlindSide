@@ -28,7 +28,7 @@ namespace Blindside.Integration
         bool moveIsDrone;         // ui.isDrone
 
         static readonly Color ReachUnit = new Color32(47, 228, 255, 40);
-        static readonly Color ReachDrone = new Color32(124, 240, 200, 40);
+        static readonly Color ReachDrone = new Color32(178, 140, 255, 40);   // (violet: the green is the sight cone's now)
 
         public void BindDrones(DroneOps ops) { droneOps = ops; if (ops != null) ops.EnemySpotted = OnDroneSpotted; }
 

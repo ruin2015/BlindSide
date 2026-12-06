@@ -66,6 +66,18 @@ namespace Blindside.Rendering
             }
         }
 
+        /// <summary>Boots hitting the ground at `pos` (the floor: a rope landing) — a puff of dust rolling out round the feet and a little
+        /// smoke rising off it.</summary>
+        public static void Landing(Vector3 pos)
+        {
+            var fx = Next();
+            fx.transform.SetPositionAndRotation(pos, Quaternion.identity);
+            fx.transform.localScale = Vector3.one * .45f;
+            fx.Tint(fx.dust, new Color(.68f, .64f, .58f, .6f), new Color(.7f, .67f, .62f, 0f));
+            fx.dust.Emit(16);
+            fx.smoke.Emit(4);
+        }
+
         static FxBlast Next()
         {
             if (poolRoot == null) Build();

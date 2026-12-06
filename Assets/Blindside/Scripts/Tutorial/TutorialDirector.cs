@@ -181,6 +181,7 @@ namespace Blindside.Tutorial
         {
             MatchBootstrap.MatchReady -= OnMatchReady;
             StopAllCoroutines();
+            SoundBank.Loop(Snd.Alarm, false, 0f, .5f);   // (stopped mid-call: the alarm with it)
             if (radio != null) Destroy(radio.canvas.gameObject);
             if (guide != null) Destroy(guide.GetComponentInParent<Canvas>().gameObject);
             TutorialGate.MoveFinished -= OnMoveFinished;
@@ -286,6 +287,7 @@ namespace Blindside.Tutorial
             TutorialGate.Allow();
             segment = Segment;
             Segment = TutorialSegment.First;
+            Music.Play(Music.TrainingTrack);   // the training hall's track (its engagement version in the fights: Music.SetIntense)
 
             // the training hall replaces the town
             if (stage == null) stage = TutorialStage.Apply(transform, mb.ActiveMap, MapLibrary.Current);
@@ -942,6 +944,8 @@ namespace Blindside.Tutorial
         }
 
         // ================= the emergency call: walls will have to wait, off to the real operation =================
+        const float AlarmVol = .8f;
+
         IEnumerator Emergency()
         {
             skipping = true;   // (no skipping the last few lines: they lead into the operation anyway)
@@ -950,9 +954,12 @@ namespace Blindside.Tutorial
             yield return Wait(1.3f);
             radio.Close();
             if (siren == null) siren = TutorialSiren.Build(radio.canvas.transform);
-            siren.OnPulse = Sfx.Alert;
+            siren.OnPulse = null;
             siren.Play();
+            Music.Stop();   // (the alarm cuts the training's music)
+            SoundBank.Loop(Snd.Alarm, true, AlarmVol, .1f);   // the alarm bell, ringing through the call (faded with the black)
             yield return Wait(1.1f);
+            SoundBank.Loop(Snd.Alarm, true, AlarmVol * .45f, .6f);   // (under the radio once it speaks)
             radio.SetSpeaker(true);
             // (how many are in there: from the first operation's map)
             var firstOp = Blindside.Progress.Campaign.FirstMain();
@@ -966,6 +973,7 @@ namespace Blindside.Tutorial
             guide.HideFrame(); guide.HideTarget();
 
             // to black, then the default house's operation with its intro (the intro opens on black and fades in itself)
+            SoundBank.Loop(Snd.Alarm, false, 0f, .8f);
             yield return FadeToBlack(.8f);
             yield return Wait(.3f);
             mb.TutorialToMainOperation(true);   // (disarms this tutorial: this coroutine ends here; the deployment opens with the briefing)

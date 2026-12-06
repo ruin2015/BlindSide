@@ -101,7 +101,7 @@ namespace Blindside.UI
         void Update()
         {
             if (enterStart <= Never) return;
-            clock += Time.unscaledDeltaTime;
+            clock += Mathf.Min(Time.unscaledDeltaTime, .05f);   // (a long loading frame doesn't skip the entrance)
             float keep = EnterTime + Period * 200f;
             if (clock > keep) clock -= Period * 200f;   // a whole number of loop periods: the loop looks the same
             Evaluate(clock);

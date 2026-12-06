@@ -35,6 +35,9 @@ crashlytics-build.properties
 # Tools
 .playwright-mcp/
 
+# Over GitHub's 100 MB limit; only the pack's demo skybox uses it
+UNS_HDRI.hdr
+
 # OS
 .DS_Store
 Thumbs.db

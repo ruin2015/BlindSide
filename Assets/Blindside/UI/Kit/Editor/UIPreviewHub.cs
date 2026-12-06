@@ -262,7 +262,7 @@ namespace Blindside.UI.EditorTools
         {
             var canvas = s.NewCanvas("TurnBanner_Canvas", UITheme.CanvasKind.Hud, 0);
             var b = KitTurnBanner.Build(canvas.transform);
-            b.Play(KitTurnBanner.DeployLabel, KitTurnBanner.DeployTitle, UIPalette.Accent);
+            b.Play(KitTurnBanner.DeployLabel, KitTurnBanner.DeployTitle, UIPalette.Accent, "人質を救出地点(EXFIL A)まで護送 · または敵を全員制圧");
             b.Evaluate(1.2f);
         }
 

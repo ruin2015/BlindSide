@@ -727,7 +727,8 @@ namespace Blindside.Tutorial
             marks.Clear();
             if (guide != null) { guide.HideFrame(); guide.HideMouseTip(); guide.HideTarget(); }
             if (radio != null) { radio.Close(); Destroy(radio.canvas.gameObject, .4f); }
-            if (guide != null) Destroy(guide.GetComponentInParent<Canvas>().gameObject);
+            var guideCanvas = guide != null ? guide.GetComponentInParent<Canvas>() : null;   // (gone first when Play stops)
+            if (guideCanvas != null) Destroy(guideCanvas.gameObject);
             radio = null; guide = null; objective = null; popup = null; siren = null;
         }
 

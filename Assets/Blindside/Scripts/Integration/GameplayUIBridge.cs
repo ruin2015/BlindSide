@@ -282,7 +282,8 @@ namespace Blindside.Integration
                         // the player's deployment: the turn banner's look (BEFORE BREACH · DEPLOYMENT, yellow) — same 1.9s
                         if (playerTeam == OperatorTeam.Attack && turnBanner != null)
                         {
-                            turnBanner.Play(KitTurnBanner.DeployLabel, KitTurnBanner.DeployTitle, UIPalette.Accent);
+                            // (and the operation's objective under it)
+                            turnBanner.Play(KitTurnBanner.DeployLabel, KitTurnBanner.DeployTitle, UIPalette.Accent, HudController.ObjectiveLine(OperatorTeam.Attack));
                             break;
                         }
                         // showBanner('deploy'): #ffc81e, "DEPLOYMENT", kr line, sub 'BEFORE BREACH'.
