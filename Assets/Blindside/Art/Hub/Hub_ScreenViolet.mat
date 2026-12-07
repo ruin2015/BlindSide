@@ -62,6 +62,7 @@ Material:
     - _SrcBlend: 1
     - _SrcBlendAlpha: 1
     - _Surface: 0
+    - _TameShine: 0
     - _ZWrite: 1
     m_Colors:
     - _BaseColor: {r: 0.2, g: 0.08, b: 0.3, a: 1}

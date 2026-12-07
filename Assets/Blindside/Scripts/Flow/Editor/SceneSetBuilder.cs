@@ -171,6 +171,7 @@ namespace Blindside.Flow.EditorTools
             var menu = go.AddComponent<Blindside.UI.MainMenuScreen>();
             menu.title = canvas.GetComponentInChildren<Blindside.UI.TitleSelectScreen>(true);
             menu.background = art;
+            menu.stagePrefab = AssetDatabase.LoadAssetAtPath<Blindside.UI.TitleStage>(Blindside.UI.TitleStage.PrefabPath);
             if (art == null) Debug.LogWarning("[SceneSet] no key art at " + Blindside.UI.MainMenuScreen.BackgroundPath + " — the menu shows the plain background until it is there (then run Add Main Menu to Title again)");
             return true;
         }

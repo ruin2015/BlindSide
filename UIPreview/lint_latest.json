@@ -1,0 +1,1008 @@
+{
+    "screenW": 1440,
+    "screenH": 810,
+    "total": 0,
+    "groupCount": 0,
+    "unmatched": [
+        "BattleCallout ×2",
+        "Brighten ×6",
+        "CardPerspective ×6",
+        "Chip ×156",
+        "ClickRelay ×5",
+        "CommandRowButton ×100",
+        "CornerBrackets ×31",
+        "CutCornerGraphic ×203",
+        "DuelHpBar ×6",
+        "DuelShape ×57",
+        "EngagePreview ×5",
+        "EscHoldSkip ×1",
+        "ExpGainPopup ×2",
+        "HazardStripe ×158",
+        "HubArmoryScreen ×7",
+        "HubCoopScreen ×2",
+        "HubHover ×72",
+        "HubListPanel ×5",
+        "HubLoadoutScreen ×3",
+        "HubMenu ×2",
+        "HubMinimap ×1",
+        "HubPointer ×54",
+        "HubScreen ×34",
+        "HubShopScreen ×5",
+        "HubSquadScreen ×2",
+        "HubStationScreen ×5",
+        "HubStatusScreen ×2",
+        "HubTalkPanel ×1",
+        "HubTopbar ×34",
+        "HubTourLabels ×1",
+        "IntroBriefing ×3",
+        "IntroHoloScreen ×1",
+        "IntroMiaCards ×1",
+        "IntroSubtitle ×6",
+        "IntroTitleAssemble ×2",
+        "KitBannerStrip ×58",
+        "KitBrighten ×134",
+        "KitChoice ×5",
+        "KitCommandMenu ×17",
+        "KitCoopRankUp ×2",
+        "KitDialogue ×5",
+        "KitDuelPanel ×3",
+        "KitGradient ×12",
+        "KitGrowthPanel ×1",
+        "KitLogHistory ×1",
+        "KitMenuLogo ×6",
+        "KitOptionsPanel ×5",
+        "KitPointer ×59",
+        "KitRoster ×39",
+        "KitSaveIndicator ×1",
+        "KitShadow ×92",
+        "KitSlider ×6",
+        "KitStepper ×1",
+        "KitSupportBadge ×1",
+        "KitSweep ×102",
+        "KitSwitch ×4",
+        "KitTextButton ×65",
+        "KitTint ×309",
+        "KitTitleLeft ×6",
+        "KitTurnBanner ×3",
+        "LintIgnoreClip ×1058",
+        "LintIgnoreOverlap ×559",
+        "MainMenuScreen ×6",
+        "OperationResultScreen ×5",
+        "PauseMenu ×6",
+        "PerspectiveText ×60",
+        "PerspectiveVertex ×66",
+        "PointerEnter ×4",
+        "ResultScreen ×3",
+        "SegmentedBar ×345",
+        "SlantedGraphic ×3612",
+        "SlantedMask ×291",
+        "StageClick ×2",
+        "TacticalOperatorFile ×23",
+        "TacticalPanel ×173",
+        "TacticalRosterCard ×195",
+        "TitleSelectScreen ×6",
+        "TutorialDroneCard ×2",
+        "TutorialForecastTour ×1",
+        "TutorialGadgetCard ×1",
+        "TutorialGuide ×4",
+        "TutorialObjective ×2",
+        "TutorialOperatorCard ×1",
+        "TutorialRadio ×18",
+        "TutorialSiren ×1",
+        "TutorialSkipButton ×2",
+        "TutorialWallCard ×2",
+        "TutorialWallPopup ×1",
+        "UIContactAlert ×39",
+        "UIGlitchImage ×324",
+        "UIGlitchName ×13",
+        "UIGlitchText ×103",
+        "UIHeadshotBadge ×39",
+        "UIPerspective ×5",
+        "UIPerspectiveVertex ×245",
+        "UIPhaseBanner ×39",
+        "UIPulse ×39",
+        "WallIllustration ×5"
+    ],
+    "states": [
+        {
+            "state": "title_attack",
+            "label": "タイトル — 攻撃選択",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "title_defense",
+            "label": "タイトル — 防衛選択",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "title_build",
+            "label": "タイトル — ビルド (マップエディタなし)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "menu_save",
+            "label": "メインメニュー — セーブあり",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "menu_nosave",
+            "label": "メインメニュー — セーブなし",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "menu_logo_heavy",
+            "label": "メインメニュー — 初回ロゴ グリッチ (t=0.4s)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "menu_glitch",
+            "label": "メインメニュー — ロゴ グリッチ (常時)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "menu_hover",
+            "label": "メインメニュー — ニューゲームにカーソル",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "menu_confirm",
+            "label": "メインメニュー — 上書き確認",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "save_indicator",
+            "label": "オートセーブ表示 (t=0.8s)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "battle_exp_gain",
+            "label": "戦闘シーン — 経験値獲得 (t=1.0s)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "battle_exp_gain_support",
+            "label": "戦闘シーン — 経験値獲得 (支援射撃の味方を含む)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "result_banner",
+            "label": "作戦成功 — バナー (無線の後 1.0s)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "result_filling",
+            "label": "作戦結果 — 経験値の加算中",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "result_final",
+            "label": "作戦結果 — 完了 (昇進・LEVEL UP)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "result_rank_slam",
+            "label": "作戦評価 — ランク登場 (グリッチ)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "result_rank",
+            "label": "作戦評価 — 完了",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "hub_entrance",
+            "label": "本部帰還 — 帯",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "growth_panel",
+            "label": "隊員強化 (本部)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "hub_overlay",
+            "label": "本部 — 画面 (案内・名札)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "hub_shop",
+            "label": "本部 — 装備購入 (武器)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "hub_shop_attach",
+            "label": "本部 — 装備購入 (アタッチメント)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "hub_shop_gadget",
+            "label": "本部 — 装備購入 (ガジェット)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "hub_shop_buy",
+            "label": "本部 — 装備購入 (購入数の確認)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "hub_medical",
+            "label": "本部 — 医務室 (SERUM)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "hub_training",
+            "label": "本部 — 訓練所 (BASTION)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "hub_operations",
+            "label": "本部 — 作戦室 (CRUSHER)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "hub_manage",
+            "label": "本部 — IGNIS (ロードアウト / 装備購入)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "hub_loadout",
+            "label": "本部 — ロードアウト",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "hub_menu",
+            "label": "本部 — メニュー (ESC)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "hub_status",
+            "label": "本部 — 隊員情報 (ステータス)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "hub_status_give",
+            "label": "本部 — 隊員情報 ポイント分配中",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "hub_coop",
+            "label": "本部 — コープ 一覧",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "hub_coop_detail",
+            "label": "本部 — コープ 詳細 (CRUSHER)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "hub_station_serum",
+            "label": "本部 — 医務室 (SERUM)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "hub_station_ignis",
+            "label": "本部 — IGNIS",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "hub_station_bastion",
+            "label": "本部 — 訓練所 (隊員を選ぶ)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "hub_station_crusher",
+            "label": "本部 — 作戦室 (CRUSHER)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "hub_station_programs",
+            "label": "本部 — 訓練所 (ガジェット訓練)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "dialogue",
+            "label": "会話シーン — セリフ",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "dialogue_choice",
+            "label": "会話シーン — 選択肢",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "dialogue_narration",
+            "label": "会話シーン — 地の文",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "dialogue_unknown",
+            "label": "会話シーン — ??? (姿なし)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "coop_rankup",
+            "label": "コープ — RANK UP (CRUSHER 1→2)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "coop_rankup_flip",
+            "label": "コープ — RANK UP (数字が変わる瞬間)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "deploy_holo_hint",
+            "label": "配置 — TAB 敵の推定位置 (ヒント)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "deploy_holo_on",
+            "label": "配置 — 戦術ホログラム表示中 (ヘッダー)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "esc_hold_skip",
+            "label": "スキップ — ESC 長押し (50%)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "turn_banner_player",
+            "label": "ターン切替 — PLAYER PHASE (Turn 2)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "turn_banner_enemy_glitch",
+            "label": "ターン切替 — ENEMY PHASE (グリッチ中)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "duel_panel",
+            "label": "交戦 — 情報カード (味方 FLARE / 敵 ARGUS)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "turn_banner_deploy",
+            "label": "配置開始 — DEPLOYMENT (ターン切替と同じ帯)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "hub_armory",
+            "label": "本部 — ロードアウト (隊員・装備)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "hub_armory_op",
+            "label": "本部 — ロードアウト (隊員を選んだ後)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "hub_armory_gun",
+            "label": "本部 — ロードアウト (銃)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "hub_armory_part",
+            "label": "本部 — ロードアウト (パーツ選択)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "hub_armory_gadget",
+            "label": "本部 — ロードアウト (ガジェット)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "hub_tour_overview",
+            "label": "本部 — 案内 (全体の紹介)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "hub_armory_gadget_held",
+            "label": "本部 — ロードアウト (ガジェット: 他の隊員が装備中)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "hub_armory_swap",
+            "label": "本部 — ロードアウト (付け替え確認)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "hub_sortie_squad5",
+            "label": "本部 — 出撃メンバー編成 (5名)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "hub_sortie_squad3",
+            "label": "本部 — 出撃メンバー編成 (3名)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "hub_bench",
+            "label": "本部 — ロードアウト (作業台)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "hub_bench_pick",
+            "label": "本部 — ロードアウト (パーツ選択)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "hub_bench_enter",
+            "label": "本部 — ロードアウト (登場演出の途中)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "hub_squad",
+            "label": "本部 — 隊員情報",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "hub_talk",
+            "label": "本部 — 会話",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "pause_menu",
+            "label": "ゲームメニュー (ESC)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "pause_menu_test",
+            "label": "ゲームメニュー — テストプレイ",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "pause_confirm",
+            "label": "ゲームメニュー — タイトルへ確認",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "options_controls",
+            "label": "設定 — 操作",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "options_display",
+            "label": "設定 — 画面",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "options_effects",
+            "label": "設定 — 演出",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "title_spot_glitch",
+            "label": "タイトル — スポットライト グリッチ (t=0.21s)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "title_logo",
+            "label": "タイトル — ロゴ演出 (t=0.3s)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "hud_selected",
+            "label": "HUD — 隊員選択 (CRUSHER)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "hud_unselected",
+            "label": "HUD — 選択解除",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "hud_hit",
+            "label": "HUD — 被弾直後 (FLARE, t=0.35s)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "hud_ended",
+            "label": "HUD — 全員行動終了",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "hud_moved",
+            "label": "HUD — 移動後 (CRUSHER 4.2/7m)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "hud_prep",
+            "label": "HUD — 防衛準備 (PREPARATION, ROUND 00)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "hud_cmd_long",
+            "label": "HUD — 命令メニュー 最長の能力名 (FLARE ブリーチングランチャー)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "hud_cmd_gadget",
+            "label": "HUD — ガジェットメニュー (ドローン・破片手榴弾・閃光弾)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "hud_cmd_disabled",
+            "label": "HUD — 命令メニュー 無効ボタン (CRUSHER 移動力0・能力0回)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "hud_longdesc",
+            "label": "HUD — 最長の能力説明 (VOLT)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "hud_hint_move",
+            "label": "HUD — 案内バー 移動中 + ログ",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "hud_hint_fire",
+            "label": "HUD — 案内バー 攻撃選択中",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "hud_hint_long",
+            "label": "HUD — 案内バー 長い補助文 (2行・高さ拡張)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "options_default",
+            "label": "設定パネル — 既定 (モーション軽減オフ・画面エフェクトオン・強さ中)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "options_reduce",
+            "label": "設定パネル — モーション軽減オン",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "end_normal",
+            "label": "ターン終了ボタン — 通常",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "end_hover",
+            "label": "ターン終了ボタン — ホバー (光の走査 t=0.25s)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "end_disabled",
+            "label": "ターン終了ボタン — 無効 (敵の番・モーダル中)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "result_win",
+            "label": "結果画面 — 勝利",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "result_lose",
+            "label": "結果画面 — 敗北",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "result_mid",
+            "label": "結果画面 — 登場中 (t=0.3s)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "hud_log_full",
+            "label": "HUD — ログ3行 (案内バーの右・2行折返し含む)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "hud_log_history",
+            "label": "HUD — 戦闘ログ全体 (Tab)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "dialog_move",
+            "label": "移動確認ダイアログ",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "phase_banner_t01",
+            "label": "フェーズバナー (t=0.1s 帯が現れる)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "phase_banner",
+            "label": "フェーズバナー (t=0.65s)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "phase_banner_t12",
+            "label": "フェーズバナー (t=1.2s)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "phase_banner_t17",
+            "label": "フェーズバナー (t=1.7s 帯が消える)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "contact_alert",
+            "label": "遭遇警告 CONTACT (t=0.4s)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "battle_chance",
+            "label": "戦闘 — 先制攻撃 CHANCE! (t=0.5s)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "battle_warning",
+            "label": "戦闘 — 敵の先制攻撃 WARNING! (t=0.5s)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "headshot_badge",
+            "label": "ヘッドショット バッジ (味方, t=0.5s)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "headshot_lock",
+            "label": "ヘッドショット ロックオン (t=0.24s)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "kit_shapes",
+            "label": "KitShapes — 斜め図形 · 分節バー",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "kit_glitch",
+            "label": "KitGlitch — カード出現グリッチ",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "kit_screenfx",
+            "label": "KitScreenFX — 画面効果",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "kit_components",
+            "label": "KitComponents — 共通コンポーネント",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "kit_cards",
+            "label": "KitCards — 隊員カード",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "kit_artcard",
+            "label": "KitArtCard — イラストカード",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "intro_subtitle_typing",
+            "label": "イントロ 台詞 — 表示中 (t=0.9s)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "intro_subtitle",
+            "label": "イントロ 台詞 — 全文",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "intro_holo_wipe",
+            "label": "イントロ ホログラム切替 — ワイプ途中",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "intro_target_card",
+            "label": "イントロ ホログラム — 鎮圧対象カード",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "intro_title_wide",
+            "label": "イントロ 作戦タイトル — 散らばり (t=0.1s)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "intro_title_gather",
+            "label": "イントロ 作戦タイトル — 集まる途中 (t=0.5s)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "intro_briefing_glitch",
+            "label": "イントロ 作戦概要 — 作戦名グリッチ (t=0.4s)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "intro_briefing_in",
+            "label": "イントロ 作戦概要 — 表示中 (t=0.9s)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "intro_briefing",
+            "label": "イントロ 作戦概要 — 全項目",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "tutorial_radio_open",
+            "label": "チュートリアル 無線 — 登場中 (t=0.15s)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "tutorial_radio_typing",
+            "label": "チュートリアル 無線 — 台詞表示中 (t=0.9s)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "tutorial_radio",
+            "label": "チュートリアル 無線 — 全文・クリック待ち",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "tutorial_guide",
+            "label": "チュートリアル 案内枠・目標地点",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "tutorial_drone_scan",
+            "label": "チュートリアル ドローンカード — 走査中 (t=0.6s)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "tutorial_drone",
+            "label": "チュートリアル ドローンカード",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "tutorial_siren",
+            "label": "チュートリアル 緊急入電 (サイレン)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "tutorial_radio_hq",
+            "label": "チュートリアル 無線機 (HQ)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "tutorial_demo_click",
+            "label": "チュートリアル 手本のクリック表示",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "tutorial_operator_card",
+            "label": "配置ブリーフィング 隊員カード (イグニス)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "tutorial_objective",
+            "label": "チュートリアル 現在の目標 (移動)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "tutorial_objective_fire",
+            "label": "チュートリアル 現在の目標 (射撃) · ポインター案内",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "engage_forecast",
+            "label": "先制攻撃 交戦予測 — 敵撃破予測",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "engage_forecast_ally_down",
+            "label": "先制攻撃 交戦予測 — 味方撃破予測",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "engage_forecast_pursuit",
+            "label": "先制攻撃 交戦予測 — 支援射撃あり",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "tutorial_forecast_tour",
+            "label": "チュートリアル 攻撃予測の説明 (HP)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "support_fire_badge",
+            "label": "戦闘シーン — 支援射撃バッジ",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "tutorial_wall_card",
+            "label": "チュートリアル 壁の種類 (三種類)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "tutorial_wall_card_shot",
+            "label": "チュートリアル 壁の種類 (貫通)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "tutorial_wall_popup",
+            "label": "最初の作戦 壁のポップアップ",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "tutorial_gadget_card",
+            "label": "チュートリアル フレアのガジェット",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "deploy_wall_intel",
+            "label": "配置 — 偵察情報 (強化壁・電気)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "hud_hint_undrop",
+            "label": "HUD — 案内バー 降下取り消し (ボタン2つ)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "engage_aim",
+            "label": "交戦予測 — 攻撃の照準中",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "squad_callout",
+            "label": "分隊無線 — ドローンが敵を捕捉 (フレア)",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "tutorial_skip",
+            "label": "チュートリアル スキップボタン",
+            "count": 0,
+            "issues": []
+        },
+        {
+            "state": "tutorial_skip_hold",
+            "label": "チュートリアル スキップボタン — 長押し中 (50%)",
+            "count": 0,
+            "issues": []
+        }
+    ]
+}

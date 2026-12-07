@@ -1,6 +1,6 @@
 # UI Lint report (v2)
 
-Screen 1440x810 · 0 issues · generated 2026-12-06 21:03
+Screen 1440x810 · 0 issues · generated 2026-12-07 17:00
 
 Severity (for ordering only): clipped = px over (text ×1.5, masked parent ×2) · offscreen = px × 1.5 · overlap = % of the smaller rect · aspect = diff% × 2 · fontsize = (11 − size) × 10 · size = diff% × 2 · layout = 10 (Control Child Size) / diff% × 2 / 5 (ContentSizeFitter).
 
@@ -26,6 +26,9 @@ Operator names and card numbers are normalised to OP / N before grouping.
 | menu_glitch | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | menu_hover | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | menu_confirm | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| menu_rise_push | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| menu_rise_grab | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| menu_rise_up | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | save_indicator | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | battle_exp_gain | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | battle_exp_gain_support | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
@@ -186,7 +189,7 @@ Operator names and card numbers are normalised to OP / N before grouping.
 - BattleCallout ×2
 - Brighten ×6
 - CardPerspective ×10
-- Chip ×157
+- Chip ×160
 - ClickRelay ×5
 - CommandRowButton ×100
 - CornerBrackets ×71
@@ -196,7 +199,7 @@ Operator names and card numbers are normalised to OP / N before grouping.
 - EngagePreview ×5
 - EscHoldSkip ×1
 - ExpGainPopup ×2
-- HazardStripe ×121
+- HazardStripe ×124
 - HubArmoryScreen ×7
 - HubCoopScreen ×2
 - HubHover ×72
@@ -230,7 +233,7 @@ Operator names and card numbers are normalised to OP / N before grouping.
 - KitGradient ×12
 - KitGrowthPanel ×1
 - KitLogHistory ×1
-- KitMenuLogo ×7
+- KitMenuLogo ×10
 - KitOptionsPanel ×5
 - KitPointer ×59
 - KitRoster ×39
@@ -241,14 +244,14 @@ Operator names and card numbers are normalised to OP / N before grouping.
 - KitSupportBadge ×1
 - KitSweep ×106
 - KitSwitch ×4
-- KitTextButton ×71
+- KitTextButton ×80
 - KitTint ×309
 - KitTitleLeft ×6
 - KitTitleNoise ×3
 - KitTurnBanner ×5
-- LintIgnoreClip ×1087
-- LintIgnoreOverlap ×601
-- MainMenuScreen ×8
+- LintIgnoreClip ×1171
+- LintIgnoreOverlap ×658
+- MainMenuScreen ×11
 - OperationResultScreen ×5
 - PauseMenu ×6
 - PerspectiveText ×100
@@ -256,7 +259,7 @@ Operator names and card numbers are normalised to OP / N before grouping.
 - PointerEnter ×4
 - ResultScreen ×3
 - SegmentedBar ×345
-- SlantedGraphic ×3584
+- SlantedGraphic ×3593
 - SlantedMask ×291
 - StageClick ×2
 - TacticalOperatorFile ×23
@@ -300,6 +303,9 @@ Operator names and card numbers are normalised to OP / N before grouping.
 | menu_glitch | 1440x810 | メインメニュー — ロゴ グリッチ (常時) |
 | menu_hover | 1440x810 | メインメニュー — ニューゲームにカーソル |
 | menu_confirm | 1440x810 | メインメニュー — 上書き確認 |
+| menu_rise_push | 1440x810 | メインメニュー — 開始: 立ち上がる (t=1.0s) |
+| menu_rise_grab | 1440x810 | メインメニュー — 開始: 銃を取る (t=0.6s) |
+| menu_rise_up | 1440x810 | メインメニュー — 開始: 構え (終了) |
 | save_indicator | 1440x810 | オートセーブ表示 (t=0.8s) |
 | battle_exp_gain | 1440x810 | 戦闘シーン — 経験値獲得 (t=1.0s) |
 | battle_exp_gain_support | 1440x810 | 戦闘シーン — 経験値獲得 (支援射撃の味方を含む) |

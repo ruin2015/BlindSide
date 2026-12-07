@@ -1,8 +1,9 @@
 // The title scene's main menu (in front of the side / map select screen, TitleSelectScreen), built at runtime on a full-screen object
 // under the title canvas (1440×810):
 //   DecoBg       the title background #0a0c0f (takes the clicks the select screen behind it must not get)
-//   Background   the key art (`background`, Inspector) over the whole screen, cropped to fill (EnvelopeParent); the squad on the left,
-//                the empty right half is where the menu sits
+//   Background   the 3D title stage (`stagePrefab`, TitleStage: FLARE sitting on a crate, his gun beside him) rendered full screen,
+//                FLARE on the left third, the right half where the menu sits; the stage's clock runs on unscaled time and its camera
+//                only while the menu shows. Without a stage: the key art (`background`, Inspector), cropped to fill (EnvelopeParent)
 //   DecoDiag     the title's hazard stripes, 560×12 at the bottom right (acc .85, 14 / 28, scrolling 1.6s), left edge leaning 20
 //   Column       the right side, x 820, 560 wide, centred vertically:
 //     Logo       KitMenuLogo at 96: TAC-OS line, BLINDSIDE, the logo bar. The first time the menu shows in a run it plays its heavy
@@ -13,6 +14,8 @@
 //                  読み込み       only when a save exists: it becomes the session's, the select screen opens on its last side and map
 //                  ゲーム終了     asks, then quits (the editor leaves Play mode)
 //                entrance: fade + 40 from the right, .5s each, 60ms apart, after the logo (1.2s after a heavy intro, .15s otherwise)
+//                ニューゲーム / 読み込み (once confirmed) first play the stage's rise: FLARE pushes up off his knees and takes his gun
+//                (TitleStage.RiseTime), the logo, entries and stripes fading out over its first RiseFade; then the screen changes
 //   Dialog       DialogView (はい / いいえ) for the questions above and a save that cannot be read
 // Screen changes play KitWipe (the title's wipe) and switch at its middle. The select screen comes back to this menu with ESC (when no
 // window / dialog of its own is open). A title scene opened while a save session is on (back from a match) shows the select screen
@@ -42,8 +45,15 @@ namespace Blindside.UI
         public TitleSelectScreen title;
         [Tooltip("The key art behind the menu (cropped to fill the screen). Empty: the plain title background.")]
         public Texture background;
+        [Tooltip("The 3D background (Prefabs/Title/TitleStage.prefab, Blindside > UI > Build Title Stage). Empty: the key art.")]
+        public TitleStage stagePrefab;
         [Tooltip("Screen changes play the title's wipe (KitWipe).")]
         public bool wipe = true;
+
+        /// <summary>The live 3D background (null: the key art shows).</summary>
+        public TitleStage Stage => stage;
+        TitleStage stage;
+        float stageClock;
 
         // built
         public RectTransform content;
@@ -69,6 +79,12 @@ namespace Blindside.UI
         float clock, enterStart = Never, entriesDelay = CalmDelay;
         bool busy;
         System.Action pendingYes;
+
+        // the rise before ニューゲーム / 読み込み go on (Never: sitting)
+        public const float RiseFade = .35f, RiseHold = .15f;
+        float riseClock = Never;
+        System.Action afterRise;
+        CanvasGroup logoFade, diagFade;
 
         /// <summary>The heavy logo intro plays once per run (the first time the menu shows).</summary>
         static bool heavyPlayed;
@@ -96,6 +112,24 @@ namespace Blindside.UI
 
         void Update()
         {
+            if (riseClock > Never)
+            {
+                riseClock += Mathf.Min(Time.unscaledDeltaTime, MaxStep);
+                if (stage != null) stage.SetRise(riseClock);
+                if (afterRise != null && riseClock >= TitleStage.RiseTime + RiseHold)
+                {
+                    var then = afterRise;
+                    afterRise = null;
+                    then();
+                }
+            }
+            if (stage != null)
+            {
+                stageClock += Time.unscaledDeltaTime;
+                bool live = MenuVisible;
+                stage.SetLive(live);
+                if (live) stage.Evaluate(stageClock);
+            }
             // the scene's first frames take seconds (loading): the entrance holds still through them, then runs on frame steps of at
             // most MaxStep — so its opening noise is seen, not skipped over in one long frame
             if (settleFrames > 0)
@@ -143,6 +177,8 @@ namespace Blindside.UI
             content.gameObject.SetActive(true);
             CloseDialog();
             busy = false;
+            riseClock = Never; afterRise = null;        // (back from the select screen: sitting again)
+            if (stage != null) stage.SetRise(-1f);
             PlayEnter(!heavyPlayed);
             heavyPlayed = true;
         }
@@ -182,7 +218,9 @@ namespace Blindside.UI
         /// <summary>ニューゲーム over an existing save: はい overwrites it and starts the tutorial.</summary>
         public void AskOverwrite() => Ask("ニューゲーム", "NEW GAME", "セーブデータを上書きして、最初から始めますか？", StartNewGame);
 
-        void StartNewGame()
+        void StartNewGame() => Rise(BeginNewGame);
+
+        void BeginNewGame()
         {
             busy = true;
             SaveSystem.NewGame();
@@ -212,10 +250,42 @@ namespace Blindside.UI
                 RebuildEntries(SaveSystem.Peek());
                 return;
             }
+            Rise(Continue);
+        }
+
+        void Continue()
+        {
             busy = true;
             // a game past the tutorial goes on at the squad's HQ (when the build has it); else the select screen as before
             if (SaveSystem.Current != null && SaveSystem.Current.tutorialDone && SceneFlow.HubAvailable) Wipe(SceneFlow.GoHub);
             else Wipe(ShowSelect);
+        }
+
+        /// <summary>FLARE gets up and takes his gun (the stage's rise), the menu fading out, then `then` (at once without a stage).</summary>
+        void Rise(System.Action then)
+        {
+            busy = true;
+            if (stage == null || !Application.isPlaying) { then(); return; }
+            EnsureFades();
+            afterRise = then;
+            riseClock = 0f;
+            stage.SetRise(0f);
+        }
+
+        // the logo's and the stripes' fades for the rise
+        void EnsureFades()
+        {
+            if (logoFade == null && logo != null)
+            {
+                logoFade = logo.GetComponent<CanvasGroup>();
+                if (logoFade == null) logoFade = logo.gameObject.AddComponent<CanvasGroup>();
+            }
+            if (diagFade == null && diag != null && diag.transform.parent != null)
+            {
+                var dm = diag.transform.parent.gameObject;
+                diagFade = dm.GetComponent<CanvasGroup>();
+                if (diagFade == null) diagFade = dm.AddComponent<CanvasGroup>();
+            }
         }
 
         public void Quit()
@@ -290,6 +360,23 @@ namespace Blindside.UI
                 if (shown) logo.PoseAt(heavy ? t - LogoAt : t, heavy);
             }
             Evaluate(t);
+            if (stage != null) { stage.Evaluate(t); stage.RenderNow(); }
+        }
+
+        /// <summary>Previews (edit mode): the menu settled (`settled` into its calm entrance), then `t` seconds into the rise.</summary>
+        public void PoseRise(float settled, float t)
+        {
+            PoseAt(settled, false);
+            EnsureFades();
+            riseClock = t;
+            Evaluate(settled);
+            if (stage != null) { stage.SetRise(t); stage.Evaluate(settled + t); stage.RenderNow(); }
+        }
+
+        void OnDestroy()
+        {
+            if (stage != null) HudKit.DestroySafe(stage.gameObject);
+            stage = null;
         }
 
         public void Evaluate(float t)
@@ -297,12 +384,17 @@ namespace Blindside.UI
             if (noise != null) noise.Evaluate(noiseStart > Never ? t - noiseStart : KitTitleNoise.RunTime);
             bool reduce = UIMotionSettings.reduceMotion;
             bool entering = enterStart > Never;
+            // the rise: everything but the stage fades out
+            float exit = riseClock <= Never ? 0f : reduce ? 1f : Mathf.SmoothStep(0f, 1f, riseClock / RiseFade);
+            if (logoFade != null && logoFade.alpha != 1f - exit) logoFade.alpha = 1f - exit;
+            if (diagFade != null && diagFade.alpha != 1f - exit) diagFade.alpha = 1f - exit;
             for (int i = 0; i < rowCount; i++)
             {
                 float p = t - enterStart - entriesDelay - i * EntryStep;
                 float e = !entering ? 1f : p <= 0f ? 0f : reduce ? 1f : UIEase.Tactical(p / EntryTime);
-                if (rowGroups[i].alpha != e) rowGroups[i].alpha = e;
-                bool on = e >= 1f;
+                float a = e * (1f - exit);
+                if (rowGroups[i].alpha != a) rowGroups[i].alpha = a;
+                bool on = e >= 1f && exit <= 0f;
                 if (rowGroups[i].blocksRaycasts != on) rowGroups[i].blocksRaycasts = on;
                 var pos = homes[i] + new Vector2(reduce ? 0f : EnterShift * (1f - e), 0f);
                 if (rows[i].anchoredPosition != pos) rows[i].anchoredPosition = pos;
@@ -311,12 +403,13 @@ namespace Blindside.UI
 
         // ---- build -------------------------------------------------------------------------------------------------------------
         /// <summary>A menu under `canvas` (a 1440×810 menu canvas), built for `save` (null: no save, no 読み込み) over `art`.</summary>
-        public static MainMenuScreen Create(Transform canvas, SaveData save, Texture art)
+        public static MainMenuScreen Create(Transform canvas, SaveData save, Texture art, TitleStage stagePrefab = null)
         {
             var root = HudKit.NewRect("MainMenu", canvas);
             HudKit.Stretch(root);
             var m = root.gameObject.AddComponent<MainMenuScreen>();      // (Play mode: Awake builds from the save on disk)
             m.background = art;
+            m.stagePrefab = stagePrefab;
             m.Build(save);
             return m;
         }
@@ -325,7 +418,7 @@ namespace Blindside.UI
         public void Build(SaveData save)
         {
             // (a menu saved in the scene before the noise existed: it gets its noise now)
-            if (content != null) { EnsureNoise(); return; }
+            if (content != null) { EnsureNoise(); EnsureStage(); return; }
             var theme = UITheme.Current;
             var root = (RectTransform)transform;
 
@@ -349,6 +442,7 @@ namespace Blindside.UI
             fit.aspectRatio = background != null && background.height > 0 ? (float)background.width / background.height : 16f / 9f;
             art.gameObject.AddComponent<LintIgnoreOverlap>().reason = "the full-screen key art; the menu sits on its empty right half";
             art.gameObject.AddComponent<LintIgnoreClip>().reason = "the key art is cropped to fill the screen on purpose";
+            EnsureStage();
 
             var dm = HudKit.NewRect("DecoDiag", content);
             UILayout.Place(dm, ScreenW - 560f, ScreenH - 12f, 560f, 12f);
@@ -372,6 +466,19 @@ namespace Blindside.UI
             RebuildEntries(save);
             enterStart = Never;
             Evaluate(0f);
+        }
+
+        /// <summary>The 3D background (when there is a stage prefab): spawned far below, its texture in place of the key art.</summary>
+        void EnsureStage()
+        {
+            if (stage != null || stagePrefab == null || backgroundImage == null) return;
+            stage = TitleStage.Spawn(stagePrefab);
+            if (stage == null) return;
+            backgroundImage.texture = stage.Texture;
+            backgroundImage.enabled = true;
+            var fit = backgroundImage.GetComponent<AspectRatioFitter>();
+            if (fit != null) fit.aspectRatio = (float)TitleStage.TexW / TitleStage.TexH;
+            stage.Evaluate(stageClock);
         }
 
         /// <summary>The first show's noise (KitTitleNoise): over the whole menu (its entries too), under the dialog.</summary>

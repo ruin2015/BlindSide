@@ -1,6 +1,6 @@
 // Render Previews of the title scene's main menu (MainMenuScreen + KitMenuLogo + KitTextButton) and the autosave notice
-// (KitSaveIndicator), all posed at fixed times (nothing runs on a clock) from a sample save, never the one on disk, over the key art at
-// MainMenuScreen.BackgroundPath (the plain background when it is not there yet):
+// (KitSaveIndicator), all posed at fixed times (nothing runs on a clock) from a sample save, never the one on disk, over the 3D title
+// stage (TitleStage.PrefabPath, posed at the same time) — or, without it, the key art at MainMenuScreen.BackgroundPath:
 //   menu_save         settled, a save exists (ニューゲーム / 読み込み / ゲーム終了)
 //   menu_nosave       settled, no save (ニューゲーム / ゲーム終了)
 //   menu_noise_snow   0.25s into the first show: black and TV snow (KitTitleNoise)
@@ -9,6 +9,9 @@
 //   menu_glitch       settled, inside a burst of the calm glitch loop
 //   menu_hover        settled, the pointer over ニューゲーム (the text grown and white)
 //   menu_confirm      ニューゲーム over a save: the overwrite question
+//   menu_rise_push    ニューゲーム / 読み込み chosen, 1.0s into the rise: pushing up off the left knee, the gun coming up in the right hand
+//   menu_rise_grab    0.6s: leaning in, the left hand on the thigh, the right one closing on the gun from its outer side (the menu faded out)
+//   menu_rise_up      the rise's end: standing, the gun held upright at his right side
 //   save_indicator    the AUTO SAVE chip 0.8s into its run, over the HUD-coloured backdrop
 // "Blindside > UI > Measure Main Menu GC" poses the menu (heavy intro + calm loop) and the save chip for 300 frames and logs the managed
 // bytes allocated (should be 0).
@@ -38,7 +41,8 @@ namespace Blindside.UITools.EditorTools
         {
             var canvas = s.NewCanvas("BlindsideCanvas", UITheme.CanvasKind.Menu, 0);
             var art = AssetDatabase.LoadAssetAtPath<Texture>(MainMenuScreen.BackgroundPath);
-            return MainMenuScreen.Create(canvas.transform, withSave ? Sample() : null, art);
+            var stage = AssetDatabase.LoadAssetAtPath<TitleStage>(TitleStage.PrefabPath);
+            return MainMenuScreen.Create(canvas.transform, withSave ? Sample() : null, art, stage);
         }
 
         public static void BuildSave(UIPreview.Stage s) => Menu(s, true).PoseAt(SettledT, false);
@@ -72,6 +76,13 @@ namespace Blindside.UITools.EditorTools
             m.PoseAt(SettledT, false);
             m.AskOverwrite();
         }
+
+        /// <summary>ニューゲーム / 読み込み chosen: FLARE getting up (TitleStage.Rise) — pushing off the knees, taking the gun, up with it.</summary>
+        public const string RisePush = "menu_rise_push", RiseGrab = "menu_rise_grab", RiseUp = "menu_rise_up";
+        public const float RisePushT = 1f, RiseGrabT = .6f;
+        public static void BuildRisePush(UIPreview.Stage s) => Menu(s, true).PoseRise(SettledT, RisePushT);
+        public static void BuildRiseGrab(UIPreview.Stage s) => Menu(s, true).PoseRise(SettledT, RiseGrabT);
+        public static void BuildRiseUp(UIPreview.Stage s) => Menu(s, true).PoseRise(SettledT, TitleStage.RiseTime);
 
         public static void BuildIndicator(UIPreview.Stage s)
         {

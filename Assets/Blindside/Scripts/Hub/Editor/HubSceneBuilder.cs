@@ -29,7 +29,7 @@ using Blindside.UI;
 
 namespace Blindside.Hub.EditorTools
 {
-    public static class HubSceneBuilder
+    public static partial class HubSceneBuilder
     {
         const string ScenePath = "Assets/Blindside/Scenes/Hub.unity";
         const string MatDir = "Assets/Blindside/Art/Hub";
@@ -63,6 +63,7 @@ namespace Blindside.Hub.EditorTools
             }
             EnsureFolder(MatDir);
             mats.Clear();
+            SetBegin();
             bool alone = EditorSceneManager.sceneCount == 1 && EditorSceneManager.GetActiveScene().path == ScenePath;
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, alone ? NewSceneMode.Single : NewSceneMode.Additive);
             UnityEngine.SceneManagement.SceneManager.SetActiveScene(scene);   // (RenderSettings / new objects go to this scene)
@@ -156,9 +157,10 @@ namespace Blindside.Hub.EditorTools
             RenderSettings.ambientEquatorColor = new Color(.3f, .32f, .36f);
             RenderSettings.ambientGroundColor = new Color(.14f, .15f, .17f);
             var sun = new GameObject("Directional Light").AddComponent<Light>();
-            sun.type = LightType.Directional; sun.intensity = 1.1f; sun.color = new Color(1f, .96f, .9f);
+            // (indoors: a steep, soft fill standing in for the ceiling's light — the lamps do the rest)
+            sun.type = LightType.Directional; sun.intensity = .75f; sun.color = new Color(1f, .97f, .93f);
             sun.shadows = LightShadows.Soft;
-            sun.transform.rotation = Quaternion.Euler(55f, -30f, 0f);
+            sun.transform.rotation = Quaternion.Euler(82f, -25f, 0f);   // (near straight down: shadows fall under things, as from the roof's lights)
         }
 
         static void Lamp(Vector3 p, Color c, float range, float intensity)
@@ -168,6 +170,7 @@ namespace Blindside.Hub.EditorTools
             l.transform.position = p;
             // (hung 1.8 m higher than the first 4 m ceiling's lamps: a little more reach and light for the same floor)
             l.type = LightType.Point; l.color = c; l.range = range + 2f; l.intensity = intensity * 1.35f; l.shadows = LightShadows.None;
+            Fixture(p);
         }
 
         // ---- the rooms ------------------------------------------------------------------------------------------------------------------
@@ -229,15 +232,15 @@ namespace Blindside.Hub.EditorTools
         // ---- the building ------------------------------------------------------------------------------------------------------------
         static void Building()
         {
-            var floor = Mat("Floor", new Color(.24f, .26f, .29f), .25f); var ceil = Mat("Ceiling", new Color(.16f, .17f, .19f), .1f);
-            Box("Floor", new Vector3(0f, -.1f, 0f), new Vector3(32.6f, .2f, 22.6f), floor);
-            Box("Ceiling", new Vector3(0f, WallH + .1f, 0f), new Vector3(32.6f, .2f, 22.6f), ceil, shadows: false);
+            // the shell: concrete slab floor, corrugated roof (the set's textures, metric UVs: HubSceneBuilder.Set)
+            Slab("Floor", new Vector3(0f, -.1f, 0f), new Vector3(32.6f, .2f, 22.6f), FloorMat);
+            Slab("Ceiling", new Vector3(0f, WallH + .1f, 0f), new Vector3(32.6f, .2f, 22.6f), Roof, false, false);
             float mz = (MultiZ0 + MultiZ1) * .5f, ml = MultiZ0 - MultiZ1;
-            Box("Floor", new Vector3(0f, -.1f, mz), new Vector3(MultiHalfW * 2f + .6f, .2f, ml + .6f), floor);
-            Box("Ceiling", new Vector3(0f, WallH + .1f, mz), new Vector3(MultiHalfW * 2f + .6f, .2f, ml + .6f), ceil, shadows: false);
+            Slab("Floor", new Vector3(0f, -.1f, mz), new Vector3(MultiHalfW * 2f + .6f, .2f, ml + .6f), FloorMat);
+            Slab("Ceiling", new Vector3(0f, WallH + .1f, mz), new Vector3(MultiHalfW * 2f + .6f, .2f, ml + .6f), Roof, false, false);
             float ex = (EwX0 + EwX1) * .5f, ew = EwX1 - EwX0;
-            Box("Floor", new Vector3(ex, -.1f, mz), new Vector3(ew + .6f, .2f, ml + .6f), floor);
-            Box("Ceiling", new Vector3(ex, WallH + .1f, mz), new Vector3(ew + .6f, .2f, ml + .6f), ceil, shadows: false);
+            Slab("Floor", new Vector3(ex, -.1f, mz), new Vector3(ew + .6f, .2f, ml + .6f), FloorMat);
+            Slab("Ceiling", new Vector3(ex, WallH + .1f, mz), new Vector3(ew + .6f, .2f, ml + .6f), Roof, false, false);
 
             // outer walls; the lobby's south wall has the 多目的室 door in the middle
             WallX(-16f, 16f, 11f);
@@ -256,13 +259,12 @@ namespace Blindside.Hub.EditorTools
             // 訓練所 (x 9 … 16), a wide opening
             WallZ(9f, -11f, -2.5f); WallZ(9f, 2.5f, 11f);
 
-            // floor markings
-            var line = Mat("Line", new Color(.12f, .59f, .91f), .3f, new Color(.05f, .3f, .5f));
-            Box("DecoLine_Lobby", new Vector3(0f, .005f, -1.5f), new Vector3(.12f, .01f, 13f), line, shadows: false);
-            Box("DecoLine_West", new Vector3(-4.5f, .005f, 1f), new Vector3(9f, .01f, .12f), line, shadows: false);
-            Box("DecoLine_East", new Vector3(4.5f, .005f, 0f), new Vector3(9f, .01f, .12f), line, shadows: false);
-            var hazard = Mat("Hazard", new Color(1f, .78f, .12f), .3f);
-            Box("DecoHazard_Training", new Vector3(9.4f, .006f, 0f), new Vector3(.5f, .01f, 5f), hazard, shadows: false);
+            // floor markings: painted lanes (yellow), a hazard strip across the 訓練所 opening
+            Slab("DecoLine_Lobby", new Vector3(0f, .005f, -1.5f), new Vector3(.12f, .01f, 13f), Paint, false, false);
+            Slab("DecoLine_West", new Vector3(-4.5f, .005f, 1f), new Vector3(9f, .01f, .12f), Paint, false, false);
+            Slab("DecoLine_East", new Vector3(4.5f, .005f, 0f), new Vector3(9f, .01f, .12f), Paint, false, false);
+            Slab("DecoHazard_Training", new Vector3(9.4f, .006f, 0f), new Vector3(.5f, .012f, 5f), HazardMat, false, false);
+            Structure();
 
             Lamp(new Vector3(0f, LampY,-2f), new Color(1f, .95f, .88f), 12f, 1.6f);
             Lamp(new Vector3(0f, LampY,8f), new Color(.6f, .8f, 1f), 9f, 1.4f);
@@ -275,42 +277,32 @@ namespace Blindside.Hub.EditorTools
             Lamp(new Vector3(EwDoor, LampY, -15f), new Color(.55f, .7f, 1f), 8f, 1.2f);  // 電子戦室
         }
 
+        // (named Wall: HubDirector draws every renderer of that name on the minimap)
         static void WallX(float x0, float x1, float z) =>
-            Box("Wall", new Vector3((x0 + x1) * .5f, WallH * .5f, z), new Vector3(Mathf.Abs(x1 - x0) + WallT, WallH, WallT), WallMat());
+            Slab("Wall", new Vector3((x0 + x1) * .5f, WallH * .5f, z), new Vector3(Mathf.Abs(x1 - x0) + WallT, WallH, WallT), Concrete);
 
         static void WallZ(float x, float z0, float z1) =>
-            Box("Wall", new Vector3(x, WallH * .5f, (z0 + z1) * .5f), new Vector3(WallT, WallH, Mathf.Abs(z1 - z0) + WallT), WallMat());
-
-        static Material WallMat() => Mat("Wall", new Color(.62f, .65f, .69f), .15f);
+            Slab("Wall", new Vector3(x, WallH * .5f, (z0 + z1) * .5f), new Vector3(WallT, WallH, Mathf.Abs(z1 - z0) + WallT), Concrete);
 
         static void Props()
         {
             var ink = Mat("Ink", new Color(.08f, .09f, .1f), .4f);
-            var metal = Mat("Metal", new Color(.4f, .43f, .47f), .55f);
             var screen = Mat("Screen", new Color(.05f, .2f, .35f), .8f, new Color(.1f, .5f, .9f) * 1.6f);
             var fabric = Mat("Fabric", new Color(.2f, .23f, .28f), .05f);
-            var target = Mat("Target", new Color(.9f, .21f, .3f), .3f);
-            var wood = Mat("Wood", new Color(.36f, .27f, .2f), .2f);
 
             // 作戦室: the screen wall and the table
             Box("OpsScreen", new Vector3(0f, 2.1f, 10.8f), new Vector3(6f, 2.2f, .1f), screen, shadows: false);
             Box("OpsTable", new Vector3(0f, .45f, 7.2f), new Vector3(3.6f, .9f, 1.6f), ink);
             Box("DecoOpsTableTop", new Vector3(0f, .91f, 7.2f), new Vector3(3.3f, .02f, 1.3f), screen, shadows: false);
-            // ショップ: the counter and shelves
-            Box("ShopCounter", new Vector3(-12.6f, .5f, 1f), new Vector3(.8f, 1f, 4f), wood);
-            for (int i = 0; i < 3; i++) Box("ShopShelf", new Vector3(-15.6f, .7f + i * .9f, 1f), new Vector3(.5f, .06f, 5f), metal);
-            for (int i = 0; i < 8; i++) Box("DecoCrate", new Vector3(-15.55f, .95f + (i % 3) * .9f, -1.2f + i * .6f), new Vector3(.35f, .3f, .4f), i % 2 == 0 ? fabric : metal);
-            // 訓練所 (east): the range's targets, a mat and a barrier — the gym is added by TrainingRoom
+            // 装備購入: the counter; the stock on racks behind the clerk (ShopStock)
+            Slab("ShopCounter", new Vector3(-12.6f, .5f, 1f), new Vector3(.8f, 1f, 4f), WoodMat);
+            Slab("DecoShopCounterTop", new Vector3(-12.6f, 1.02f, 1f), new Vector3(.9f, .04f, 4.1f), SteelDark, false, false);
+            ShopStock();
+            // 訓練所 (east): the range (RangeLane), a mat — the gym is added by TrainingRoom
             Box("DecoMat", new Vector3(12.5f, .02f, -6f), new Vector3(5f, .04f, 6f), fabric, shadows: false);
-            for (int i = 0; i < 4; i++)
-            {
-                Box("TargetPost", new Vector3(15.2f, .7f, 3.5f + i * 1.8f), new Vector3(.08f, 1.4f, .08f), metal);
-                Box("Target", new Vector3(15.2f, 1.45f, 3.5f + i * 1.8f), new Vector3(.06f, .9f, .6f), target);
-            }
-            Box("Barrier", new Vector3(11.5f, .5f, 6f), new Vector3(.4f, 1f, 4f), metal);
-            // the lobby's south side: benches by the 多目的室 door
-            Box("Sofa", new Vector3(-4.5f, .3f, -10.2f), new Vector3(3f, .6f, .9f), fabric);
-            Box("Sofa", new Vector3(4.5f, .3f, -10.2f), new Vector3(3f, .6f, .9f), fabric);
+            RangeLane();
+            // the lobby: the bay door, the racks, the stores along its walls
+            LobbyDressing();
 
             MedicalRoom(); LoadoutRoom(); TrainingRoom(); KitchenRoom(); EwRoom();
         }
@@ -436,20 +428,20 @@ namespace Blindside.Hub.EditorTools
             Box("DecoEmber", new Vector3(x + 3.82f, 1.6f, -15f), new Vector3(.02f, .5f, 3f), orange, shadows: false);
         }
 
-        /// <summary>隊員・装備管理 (IGNIS) — the old armory (x −16 … −9, z 5 … 11, its door on x −9 at z 8): lockers, a workbench under
-        /// the gun rack, a terminal.</summary>
+        /// <summary>隊員・装備管理 (IGNIS) — the old armory (x −16 … −9, z 5 … 11, its door on x −9 at z 8): lockers along the west wall,
+        /// two workbenches under the gun wall (the squad's own guns on a board), ammunition crates, a terminal.</summary>
         static void LoadoutRoom()
         {
-            var metal = Mat("Metal", new Color(.4f, .43f, .47f), .55f);
             var ink = Mat("Ink", new Color(.08f, .09f, .1f), .4f);
-            var steel = Mat("Steel", new Color(.55f, .58f, .62f), .7f);
-            var mat = Mat("WorkMat", new Color(.18f, .35f, .3f), .1f);
-            for (int i = 0; i < 6; i++) Box("Locker", new Vector3(-15.6f, 1f, 5.9f + i * .85f), new Vector3(.6f, 2f, .8f), i % 2 == 0 ? metal : ink);
-            Box("Workbench", new Vector3(-12f, .45f, 10.4f), new Vector3(2.6f, .9f, .8f), metal);
-            Box("DecoWorkMat", new Vector3(-12f, .91f, 10.4f), new Vector3(2.4f, .02f, .7f), mat, shadows: false);
-            Box("GunRack", new Vector3(-12f, 2.2f, 10.8f), new Vector3(2.8f, 1.3f, .1f), ink, shadows: false);
-            for (int i = 0; i < 5; i++) Box("DecoRifle", new Vector3(-12.9f + i * .45f, 2.2f, 10.72f), new Vector3(.08f, 1.1f, .06f), steel, shadows: false);
-            for (int i = 0; i < 3; i++) Box("AmmoCase", new Vector3(-10f, .2f + i * .4f, 10.4f), new Vector3(.8f, .38f, .5f), i % 2 == 0 ? ink : metal);
+            for (int i = 0; i < 3; i++) Drop("Kit_Lockers", new Vector3(-15.55f, 0f, 6.4f + i * 1.42f), 90f);
+            Drop("Kit_Workbench", new Vector3(-12.6f, 0f, 10.45f), 0f);
+            Drop("Kit_Workbench", new Vector3(-10.7f, 0f, 10.45f), 0f);
+            Slab("GunRack", new Vector3(-11.65f, 2.3f, 10.81f), new Vector3(3.9f, 1.6f, .06f), Board, false, false);
+            for (int i = 0; i < 2; i++) Slab("DecoGunRackRail", new Vector3(-11.65f, 1.85f + i * .9f, 10.76f), new Vector3(3.9f, .05f, .05f), SteelDark, false, false);
+            GunWall(new Vector3(-11.65f, 2.3f, 10.74f), 6, .62f);
+            Olive(Drop("Crate Long", new Vector3(-9.75f, 0f, 5.75f), 90f));
+            Olive(Drop("Crate Long", new Vector3(-9.75f, .6f, 5.75f), 82f));
+            Olive(Drop("Crate Short", new Vector3(-10.9f, 0f, 5.7f), 8f));
             var screen = Mat("Screen", new Color(.05f, .2f, .35f), .8f, new Color(.1f, .5f, .9f) * 1.6f);
             Box("Terminal", new Vector3(-12.2f, .55f, 5.6f), new Vector3(.9f, 1.1f, .6f), ink);
             Box("DecoTerminalScreen", new Vector3(-12.2f, 1.35f, 5.92f), new Vector3(.8f, .6f, .04f), screen, shadows: false);

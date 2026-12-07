@@ -18584,6 +18584,10 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Blindside.Integration.HudController
   content: {fileID: 254711322}
   kitTopbar: {fileID: 702022427}
+  useMissionBar: 1
+  missionBar: {fileID: 0}
+  showMissionBar: 0
+  tacticalHud: 1
   topbar: {fileID: 0}
   objective: {fileID: 0}
   objectivePhaseLine: 0
@@ -33703,10 +33707,13 @@ MonoBehaviour:
   headshotBadge: {fileID: 0}
   combatPanel: {fileID: 0}
   phaseBanner: {fileID: 0}
+  useTurnBanner: 1
+  turnBanner: {fileID: 0}
   contactAlert: {fileID: 0}
   endTurnPulse: {fileID: 0}
   endTurnButton: {fileID: 0}
   worldCamera: {fileID: 330585545}
+  useDuelPanel: 1
 --- !u!4 &1425032843
 Transform:
   m_ObjectHideFlags: 0
